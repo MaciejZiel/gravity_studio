@@ -4,7 +4,17 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
-    <meta name="description" content="Gravity Studio for the browser: the Solar System driven by real orbital elements, from 1960 to 2165." />
+    <meta name="theme-color" content="#0d0c0a" />
+    <meta name="description" content="Where the planets are on any date from 1960 to 2165, computed from JPL orbital elements and drawn in the browser." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Gravity Studio" />
+    <meta property="og:description" content="Where the planets are on any date from 1960 to 2165, computed from JPL orbital elements and drawn in the browser." />
+    <meta property="og:url" content="https://gravity.maciejzielinski.dev/" />
+    <meta property="og:image" content="https://gravity.maciejzielinski.dev/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The Solar System on today's date: planets on their orbits, a typeset plate for the Sun and time controls along the bottom." />
+    <meta name="twitter:card" content="summary_large_image" />
     <title>Gravity Studio</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preload" href="/fonts/newsreader-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
@@ -18,11 +28,27 @@
         <span>Gravity Studio</span>
       </div>
       <div class="clockbox" aria-live="off">
-        <time id="clock" class="mono">----</time>
+        <time id="clock" class="mono"><span id="clock-min">----</span><span id="clock-sec"></span> UTC</time>
         <span id="clock-mode" class="badge">Live</span>
       </div>
-      <button id="credits-open" class="ghost" type="button">Credits</button>
+      <div class="topbar-actions">
+        <button id="keys-open" class="ghost" type="button" popovertarget="keys" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">?</button>
+        <button id="credits-open" class="ghost" type="button">Credits</button>
+      </div>
     </header>
+
+    <div id="keys" popover aria-labelledby="keys-title">
+      <h2 id="keys-title">Keyboard</h2>
+      <dl>
+        <dt>Mercury to Neptune</dt><dd>1 to 8</dd>
+        <dt>Sun</dt><dd>S</dd>
+        <dt>Overview</dt><dd>0</dd>
+        <dt>Zoom in, out</dt><dd>+ &minus;</dd>
+        <dt>Pause or play</dt><dd>Space</dd>
+        <dt>Stop the tour</dt><dd>Esc</dd>
+        <dt>This list</dt><dd>?</dd>
+      </dl>
+    </div>
 
     <p id="announce" class="sr-only" role="status" aria-live="polite"></p>
 
@@ -62,7 +88,7 @@
         <div class="row">
           <button id="live" class="primary" type="button" aria-pressed="true">Live</button>
           <button id="reverse" class="ghost" type="button" aria-label="Play backwards" aria-pressed="false">
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M18 5v14L8 12zM6 5h2v14H6z" fill="currentColor"/></svg>
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M16 5v14L5 12z" fill="currentColor"/></svg>
           </button>
           <button id="play" class="ghost" type="button" aria-label="Pause">
             <svg id="play-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg>
@@ -70,7 +96,10 @@
           <div id="speeds" class="seg" role="group" aria-label="Speed"></div>
         </div>
         <div class="row">
-          <input id="timeline" type="range" min="0" max="10000" step="1" value="0" aria-label="Date on the timeline, 1960 to 2165" />
+          <div class="timeline">
+            <input id="timeline" type="range" min="0" max="10000" step="1" value="0" aria-label="Date on the timeline, 1960 to 2165" />
+            <div id="ticks" aria-hidden="true"></div>
+          </div>
         </div>
         <div class="row wrap">
           <label class="field">Date (UTC)
@@ -102,8 +131,10 @@
       </section>
 
       <section class="group" id="panel-tours" data-group="tours" aria-label="Tours and missions">
-        <div id="tours" class="row wrap"></div>
-        <div id="missions" class="row wrap"></div>
+        <h2 class="caption" id="tours-caption">Tours</h2>
+        <div id="tours" class="row wrap" role="group" aria-labelledby="tours-caption"></div>
+        <h2 class="caption" id="missions-caption">Mission dates</h2>
+        <div id="missions" class="row wrap" role="group" aria-labelledby="missions-caption"></div>
       </section>
     </footer>
 

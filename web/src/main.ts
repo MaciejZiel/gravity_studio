@@ -4,7 +4,7 @@ import { MISSIONS, missionJumpMs } from "./data/missions";
 import { BOOKMARKS, TOURS, type Tour, type TourStep } from "./data/tours";
 import { MOONS, PLANETS } from "./data/bodies";
 import { moonsOf } from "./astro/layout";
-import { TIMELINE_END_MS, TIMELINE_START_MS } from "./astro/time";
+import { TIMELINE_END_MS, TIMELINE_START_MS, clampToTimeline } from "./astro/time";
 import { Clock, SPEEDS, dateInputValue, formatUtc, parseDateInput } from "./clock";
 import { SolarScene } from "./render/scene";
 import { motionPreference, shouldFreezeSpin, timeRedrawInterval } from "./motion";
@@ -82,22 +82,33 @@ function start(): void {
 
   // ---- dock layout ----
   const dock = $("dock");
-  const phone = window.matchMedia("(max-width: 720px)");
+  // Portrait phones stack the plate and the body strip above the controls; see style.css.
+  const phone = window.matchMedia("(max-width: 720px) and (min-height: 501px)");
   const syncDock = () => {
     document.documentElement.style.setProperty("--dock-h", `${dock.offsetHeight}px`);
+    document.documentElement.style.setProperty("--strip-h", `${$("bodies").offsetHeight}px`);
     // On phones the info card and body strip also sit over the lower part of the view.
     const vh = window.innerHeight;
     let covered = vh - dock.getBoundingClientRect().top;
     if (phone.matches) {
       for (const id of ["bodies", "info"]) {
         const el = $(id);
-        if (el.offsetParent !== null) covered = Math.max(covered, vh - el.getBoundingClientRect().top);
+        if (el.getClientRects().length > 0) covered = Math.max(covered, vh - el.getBoundingClientRect().top);
       }
     }
     scene.setInsets($("topbar").offsetHeight, Math.round(covered));
+    const panels = [];
+    for (const id of ["info", "bodies"]) {
+      const el = $(id);
+      if (el.getClientRects().length === 0) continue;
+      const r = el.getBoundingClientRect();
+      panels.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+    }
+    scene.setPanels(panels);
   };
   new ResizeObserver(syncDock).observe(dock);
   new ResizeObserver(syncDock).observe($("info"));
+  new ResizeObserver(syncDock).observe($("bodies"));
   window.addEventListener("resize", syncDock);
   syncDock();
 
@@ -256,10 +267,32 @@ function start(): void {
     clock.setTime(TIMELINE_START_MS + (Number(slider.value) / 10000) * (TIMELINE_END_MS - TIMELINE_START_MS));
     clock.playing = false;
     syncTime(false);
+    slider.setAttribute("aria-valuetext", `${dateInputValue(clock.ms)} UTC`);
   });
   slider.addEventListener("change", () => {
     scrubbing = false;
   });
+  // Decade ticks under the timeline, a labelled one every 50 years, and a mark at today.
+  {
+    const ticks = $("ticks");
+    const span = TIMELINE_END_MS - TIMELINE_START_MS;
+    const at = (ms: number) => `${(((ms - TIMELINE_START_MS) / span) * 100).toFixed(3)}%`;
+    const first = new Date(TIMELINE_START_MS).getUTCFullYear();
+    const last = new Date(TIMELINE_END_MS).getUTCFullYear();
+    for (let y = first; y <= last; y += 10) {
+      const t = document.createElement("span");
+      t.style.left = at(Date.UTC(y, 0, 1));
+      if (y === first || y % 50 === 0) {
+        t.className = "major";
+        t.dataset.year = String(y);
+      }
+      ticks.appendChild(t);
+    }
+    const now = document.createElement("span");
+    now.className = "now";
+    now.style.left = at(clampToTimeline(Date.now()));
+    ticks.appendChild(now);
+  }
   const dateInput = $<HTMLInputElement>("date");
   dateInput.addEventListener("change", () => {
     const r = parseDateInput(dateInput.value);
@@ -283,14 +316,17 @@ function start(): void {
     dateInput.value = dateInputValue(clock.ms);
   });
 
-  const clockEl = $("clock");
+  const clockMin = $("clock-min");
+  const clockSec = $("clock-sec");
   const modeEl = $("clock-mode");
   const playBtn = $("play");
   const playIcon = $("play-icon");
   const PAUSE = "M7 5h4v14H7zM13 5h4v14h-4z";
   const PLAY = "M8 5v14l11-7z";
   function syncTime(full: boolean): void {
-    setText(clockEl, `${formatUtc(clock.ms)} UTC`);
+    const stamp = formatUtc(clock.ms);
+    setText(clockMin, stamp.slice(0, 16));
+    setText(clockSec, stamp.slice(16));
     const state = clock.live ? "Live" : !clock.playing ? "Paused" : `${clock.reverse ? "Reverse " : ""}${SPEEDS[clock.speedIndex]!.label}`;
     if (modeEl.textContent !== state) modeEl.textContent = state;
     modeEl.classList.toggle("live", clock.live);
@@ -302,6 +338,8 @@ function start(): void {
       playIcon.firstElementChild!.setAttribute("d", showPlay ? PLAY : PAUSE);
       speeds.querySelectorAll("button").forEach((b, i) => b.setAttribute("aria-pressed", String(i === clock.speedIndex && clock.playing)));
       if (document.activeElement !== dateInput) dateInput.value = dateInputValue(clock.ms);
+      const spoken = `${dateInputValue(clock.ms)} UTC`;
+      if (slider.getAttribute("aria-valuetext") !== spoken) slider.setAttribute("aria-valuetext", spoken);
     }
     const pos = String(Math.round(clock.fraction * 10000));
     if (!scrubbing && slider.value !== pos) slider.value = pos;
@@ -437,6 +475,7 @@ function start(): void {
 
   // ---- keyboard ----
   const credits = $<HTMLDialogElement>("credits");
+  const keys = $("keys");
   window.addEventListener("keydown", (e) => {
     if (credits.open) return; // the dialog owns the keyboard, including Escape
     const tag = (e.target as HTMLElement).tagName;
@@ -446,6 +485,7 @@ function start(): void {
     else if (e.key === "0") $("overview").click();
     else if (e.key >= "1" && e.key <= "8") focusBody(PLANETS[Number(e.key) - 1]!.name);
     else if (e.key === "s" || e.key === "S") focusBody("Sun");
+    else if (e.key === "?") keys.togglePopover();
     else if (e.key === " " && tag !== "BUTTON") {
       e.preventDefault();
       takeOver();

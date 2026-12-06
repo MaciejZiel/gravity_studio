@@ -206,3 +206,32 @@ test("draws about twice a second in live mode while nothing else moves", async (
   expect(drawn).toBeGreaterThanOrEqual(4);
   expect(drawn).toBeLessThanOrEqual(8);
 });
+
+test("the timeline speaks the date and an out-of-range date is refused, not clamped", async ({ page }) => {
+  await ready(page);
+  await expect(page.locator("#timeline")).toHaveAttribute("aria-valuetext", /^\d{4}-\d{2}-\d{2} UTC$/);
+  const before = await page.evaluate(() => window.__gravity!.ms());
+  await page.locator("#date").fill("1959-06-01");
+  await page.locator("#date").dispatchEvent("change");
+  expect(await page.evaluate(() => (document.getElementById("date") as HTMLInputElement).validationMessage)).toContain("1960-01-01");
+  expect(Math.abs((await page.evaluate(() => window.__gravity!.ms())) - before)).toBeLessThan(60_000);
+});
+
+test("? opens the keyboard legend", async ({ page }) => {
+  await ready(page);
+  await page.locator("#view").focus();
+  await page.keyboard.press("?");
+  await expect(page.locator("#keys")).toBeVisible();
+  await expect(page.locator("#keys")).toContainText("Mercury to Neptune");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#keys")).toBeHidden();
+});
+
+test("a phone in landscape keeps the plate clear of the controls", async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await ready(page);
+  const info = (await page.locator("#info").boundingBox())!;
+  const dock = (await page.locator("#dock").boundingBox())!;
+  expect(info.y + info.height).toBeLessThanOrEqual(dock.y);
+  expect(dock.height).toBeLessThan(390 / 2);
+});
