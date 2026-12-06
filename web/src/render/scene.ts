@@ -4,7 +4,7 @@ import { MOONS, PLANETS, SUN, type MoonData, type PlanetData } from "../data/bod
 import { MISSIONS, type MissionData } from "../data/missions";
 import type { SceneMode } from "../data/tours";
 import { orbitOutline } from "../astro/ephemeris";
-import { missionCurve, missionPointAt } from "../astro/missionpath";
+import { missionCurve, missionMarkerAt, missionPathVisible } from "../astro/missionpath";
 import {
   SUN_VISUAL_RADIUS,
   type DistanceMode,
@@ -377,19 +377,18 @@ export class SolarScene {
     const earth = this.planets.find((p) => p.data.name === "Earth")!;
     for (const m of this.missions) {
       if (!m.curve) continue;
-      const started = this.ms >= m.data.launchMs;
-      const p = missionPointAt(m.data, m.curve, this.ms, this.tmp2);
-      if (m.data.frame === "earth_local") {
-        m.holder.position.copy(earth.group.position);
-        m.marker.position.copy(p).add(earth.group.position);
-        m.position.copy(m.marker.position);
-        m.visible = this.showMissions && this.focusId === "Earth";
-      } else {
+      const local = m.data.frame === "earth_local";
+      if (local) m.holder.position.copy(earth.group.position);
+      const p = missionMarkerAt(m.data, m.curve, this.ms, this.mode, this.tmp2);
+      if (p) {
+        if (local) p.add(earth.group.position);
         m.marker.position.copy(p);
         m.position.copy(p);
-        m.visible = this.showMissions && (this.focusId !== "Earth" || m.data.name === "JWST") && started;
       }
-      m.line.visible = this.showMissions && (m.data.frame === "heliocentric" ? true : this.focusId === "Earth");
+      // In the Earth close-up only JWST and the Earth-local paths are relevant.
+      const inView = local ? this.focusId === "Earth" : this.focusId !== "Earth" || m.data.name === "JWST";
+      m.visible = this.showMissions && inView && p !== null;
+      m.line.visible = this.showMissions && missionPathVisible(m.data, this.ms) && (!local || this.focusId === "Earth");
     }
   }
 
@@ -672,12 +671,7 @@ export class SolarScene {
       const world = m.mesh.getWorldPosition(new THREE.Vector3());
       place(m.label, world, show && m.mesh.visible, this.screenRadius(m.radius, world) + 6);
     }
-    const camDist = this.camera.position.distanceTo(this.controls.target);
-    for (const ms of this.missions) {
-      const active = this.ms >= ms.data.launchMs && this.ms <= ms.data.endMs;
-      const focused = this.focusId === `mission:${ms.data.name}`;
-      place(ms.label, ms.position, ms.visible && (active || focused || camDist < 4), 10);
-    }
+    for (const ms of this.missions) place(ms.label, ms.position, ms.visible, 10);
   }
 
   private screenRadius(radius: number, world: THREE.Vector3): number {

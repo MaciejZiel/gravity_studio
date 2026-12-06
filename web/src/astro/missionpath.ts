@@ -79,3 +79,29 @@ export function missionPointAt(m: MissionData, curve: THREE.CatmullRomCurve3, ms
   const frac = (ms - w[i]!.at) / (w[i + 1]!.at - w[i]!.at);
   return curve.getPoint((i + frac) / last, out);
 }
+
+/** Launched and not yet finished. Open-ended missions never finish. */
+export function missionActive(m: MissionData, ms: number): boolean {
+  return ms >= m.launchMs && (m.openEnded === true || ms <= m.endMs);
+}
+
+/**
+ * Where to draw the spacecraft at `ms`, or null when it is not shown: before
+ * launch, and after the end of a finished mission. An open-ended mission
+ * (JWST) stays at its last anchor, evaluated on `ms`, so it keeps following
+ * Earth instead of freezing where it was on the last waypoint date.
+ */
+export function missionMarkerAt(m: MissionData, curve: THREE.CatmullRomCurve3, ms: number, mode: DistanceMode, out = new THREE.Vector3()): THREE.Vector3 | null {
+  if (!missionActive(m, ms)) return null;
+  if (ms > m.endMs) return out.copy(anchorPosition(m.waypoints[m.waypoints.length - 1]!.anchor, ms, mode));
+  return missionPointAt(m, curve, ms, out);
+}
+
+/**
+ * Heliocentric paths stay on the chart as a record of where the mission went.
+ * Earth-local paths (Apollo 11) are aimed at where the Moon was on the flight
+ * dates, so they are only drawn during the flight.
+ */
+export function missionPathVisible(m: MissionData, ms: number): boolean {
+  return m.frame === "heliocentric" || missionActive(m, ms);
+}

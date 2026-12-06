@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { heliocentricPosition, longitudeDeg } from "../src/astro/ephemeris";
-import { L2_AU, L2_MIN_SCENE_OFFSET, missionCurve, missionPointAt } from "../src/astro/missionpath";
+import { L2_AU, L2_MIN_SCENE_OFFSET, l2ScenePosition, missionCurve, missionMarkerAt, missionPathVisible, missionPointAt } from "../src/astro/missionpath";
 import { MOONS, PLANETS } from "../src/data/bodies";
 import { MISSIONS, type MissionData } from "../src/data/missions";
 import { moonOffset, planetScenePosition, toScene } from "../src/astro/layout";
@@ -81,13 +81,14 @@ describe("JWST follows Earth at Sun-Earth L2", () => {
       expect(j.length()).toBeGreaterThan(e.length());
       expect(Math.abs(sceneLongitude(j) - sceneLongitude(e))).toBeLessThan(1e-4);
     });
-    it(`keeps following Earth months later (${mode})`, () => {
-      for (const ms of [utc(2022, 6, 3), utc(2022, 9, 14), utc(2022, 12, 20)]) {
-        const j = at("JWST", ms, mode);
-        const e = planet("Earth", ms, mode);
-        // The path is interpolated between monthly waypoints, so allow a degree.
-        expect(Math.abs(sceneLongitude(j) - sceneLongitude(e))).toBeLessThan(1);
-        expect(j.length()).toBeGreaterThan(e.length());
+    it(`keeps following Earth at L2 after insertion, years later too (${mode})`, () => {
+      const m = mission("JWST");
+      const curve = missionCurve(m, mode);
+      for (const ms of [utc(2022, 6, 3), utc(2023, 9, 14), utc(2026, 12, 6)]) {
+        const j = missionMarkerAt(m, curve, ms, mode);
+        expect(j).not.toBeNull();
+        expect(j!.distanceTo(l2ScenePosition(ms, mode))).toBeLessThan(1e-9);
+        expect(Math.abs(sceneLongitude(j!) - sceneLongitude(planet("Earth", ms, mode)))).toBeLessThan(1e-4);
       }
     });
   }
@@ -146,5 +147,28 @@ describe("mission data", () => {
   it("converts heliocentric anchors with the same mapping as the planets", () => {
     const p = heliocentricPosition("Jupiter", utc(1979, 3, 5));
     expect(toScene(p, "true")[0]).toBeCloseTo(planetScenePosition("Jupiter", utc(1979, 3, 5), "true")[0], 12);
+  });
+});
+
+describe("mission markers outside the mission dates", () => {
+  const DAY = 86_400_000;
+  for (const mode of MODES) {
+    it(`hides finished missions after their end date and every mission before launch (${mode})`, () => {
+      for (const name of ["Voyager 1", "Cassini-Huygens", "Parker Solar Probe", "Apollo 11"]) {
+        const m = mission(name);
+        const curve = missionCurve(m, mode);
+        expect(missionMarkerAt(m, curve, m.launchMs - DAY, mode)).toBeNull();
+        expect(missionMarkerAt(m, curve, m.endMs + DAY, mode)).toBeNull();
+        expect(missionMarkerAt(m, curve, (m.launchMs + m.endMs) / 2, mode)).not.toBeNull();
+      }
+    });
+  }
+
+  it("draws the Apollo 11 path only during the flight, the heliocentric paths always", () => {
+    const apollo = mission("Apollo 11");
+    expect(missionPathVisible(apollo, utc(1969, 7, 20, 20, 17))).toBe(true);
+    expect(missionPathVisible(apollo, utc(1970, 7, 20))).toBe(false);
+    expect(missionPathVisible(apollo, utc(2026, 7, 20))).toBe(false);
+    expect(missionPathVisible(mission("Voyager 1"), utc(2026, 7, 20))).toBe(true);
   });
 });

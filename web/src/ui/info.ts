@@ -81,7 +81,8 @@ export function describe(id: string, ms: number): InfoView {
       fact: mission.description,
       stats: [
         ["Launch", utcDate(mission.launchMs)],
-        ["Path shown until", utcDate(mission.endMs)],
+        ["Path drawn until", utcDate(mission.endMs)],
+        ["After that", mission.openEnded ? "shown where it is now" : "hidden"],
         ["Frame", mission.frame === "heliocentric" ? "around the Sun" : "around Earth"],
         ["Path", "simplified, anchored to real positions"],
       ],

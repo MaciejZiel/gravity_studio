@@ -31,7 +31,10 @@ export interface MissionData {
   label: string;
   frame: "heliocentric" | "earth_local";
   launchMs: number;
+  /** Date of the last waypoint. A finished mission is hidden after it. */
   endMs: number;
+  /** Still operating: after `endMs` the spacecraft stays at its last anchor, evaluated on the current date. */
+  openEnded?: boolean;
   color: string;
   waypoints: Waypoint[];
   description: string;
@@ -59,13 +62,12 @@ export const MISSIONS: MissionData[] = [
   },
   {
     name: "JWST", label: "JWST", frame: "heliocentric",
-    launchMs: utc(2021, 12, 25, 12, 20), endMs: utc(2023, 1, 24, 19, 0),
+    launchMs: utc(2021, 12, 25, 12, 20), endMs: utc(2022, 1, 24, 19, 0), openEnded: true,
     color: "#b6d6f4",
     waypoints: [
       { at: utc(2021, 12, 25, 12, 20), anchor: { body: "Earth" }, note: "Launch" },
       { at: utc(2022, 1, 9), anchor: { l2: 0.6 }, note: "Midcourse" },
-      { at: utc(2022, 1, 24, 19, 0), anchor: { l2: 1 }, note: "L2 insertion" },
-      ...Array.from({ length: 12 }, (_, i): Waypoint => ({ at: utc(2022, 2 + i, 24, 19, 0), anchor: { l2: 1 } })),
+      { at: utc(2022, 1, 24, 19, 0), anchor: { l2: 1 }, note: "L2 insertion; it has stayed there since" },
     ],
     description: "The James Webb Space Telescope travels with Earth around the Sun, about 1.5 million km beyond it on the Sun-Earth line (L2). The offset is drawn larger than life so the marker clears Earth.",
   },
