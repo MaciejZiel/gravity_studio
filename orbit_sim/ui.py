@@ -375,18 +375,30 @@ class ControlBar:
                 ("reset", "Reset", False),
             ]
         margin_x = int(38 * ui_scale)
-        y = height - int(82 * ui_scale)
+        bottom_y = height - int(82 * ui_scale)
         gap = int(10 * ui_scale)
         height_px = int(42 * ui_scale)
-        buttons: list[ControlButton] = []
-        x = margin_x
+        # The bar wraps onto more rows instead of running under the timeline panel in the middle.
+        timeline_panel = TimelineStrip.panel_rect(TimelineStrip().build_slider(width, height, ui_scale, 0.0), ui_scale)
+        max_right = timeline_panel.left - 2 * gap
 
+        rows: list[list[tuple[str, str, bool, int]]] = [[]]
+        x = margin_x
         for action, label, active in labels:
             button_width = max(int(82 * ui_scale), self.button_font.size(label)[0] + int(28 * ui_scale))
-            rect = pygame.Rect(x, y, button_width, height_px)
-            buttons.append(ControlButton(action=action, label=label, rect=rect, active=active))
+            if rows[-1] and x + button_width > max_right:
+                rows.append([])
+                x = margin_x
+            rows[-1].append((action, label, active, button_width))
             x += button_width + gap
 
+        buttons: list[ControlButton] = []
+        for row_index, row in enumerate(rows):
+            y = bottom_y - (len(rows) - 1 - row_index) * (height_px + gap)
+            x = margin_x
+            for action, label, active, button_width in row:
+                buttons.append(ControlButton(action=action, label=label, rect=pygame.Rect(x, y, button_width, height_px), active=active))
+                x += button_width + gap
         return buttons
 
     def draw(
@@ -648,6 +660,13 @@ class TimelineStrip:
         buttons.reverse()
         return buttons
 
+    @staticmethod
+    def panel_rect(slider: SliderControl, ui_scale: float) -> pygame.Rect:
+        """The rounded panel drawn behind the date, the speed buttons and the slider."""
+        panel_rect = slider.track_rect.inflate(int(40 * ui_scale), int(86 * ui_scale))
+        panel_rect.y -= int(18 * ui_scale)
+        return panel_rect
+
     def build_slider(
         self,
         width: int,
@@ -673,8 +692,7 @@ class TimelineStrip:
         ui_scale: float,
     ) -> None:
         self._ensure_fonts(ui_scale)
-        panel_rect = slider.track_rect.inflate(int(40 * ui_scale), int(86 * ui_scale))
-        panel_rect.y -= int(18 * ui_scale)
+        panel_rect = self.panel_rect(slider, ui_scale)
 
         shadow = pygame.Surface((panel_rect.width + int(20 * ui_scale), panel_rect.height + int(22 * ui_scale)), pygame.SRCALPHA)
         pygame.draw.rect(shadow, (0, 0, 0, 56), shadow.get_rect(), border_radius=int(24 * ui_scale))
