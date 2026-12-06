@@ -1,10 +1,10 @@
 import * as THREE from "three";
 
-/** Devices whose screen (not window) has a short side this small get the 1k maps: a fifth of the download and a quarter of the GPU memory of the 2k ones. */
+/** Devices whose screen (not window) has a short side under this get the 1k maps: a fifth of the download and a quarter of the GPU memory of the 2k ones. */
 export const SMALL_SCREEN_PX = 720;
 
 export function isSmallScreen(viewport: { width: number; height: number }): boolean {
-  return Math.min(viewport.width, viewport.height) <= SMALL_SCREEN_PX;
+  return Math.min(viewport.width, viewport.height) < SMALL_SCREEN_PX;
 }
 
 export function textureUrl(name: string, viewport: { width: number; height: number }, base: string): string {
