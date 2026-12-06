@@ -19,6 +19,7 @@ import {
 import { J2000_MS, MS_PER_DAY } from "../astro/time";
 import { atmosphereMaterial, earthMaterial } from "./earth";
 import { SURFACES, renderGlow, renderSurface, rng } from "./procedural";
+import { showFlatColour } from "./textures";
 
 export type FocusId = string; // "Sun", planet, moon, or "mission:<name>"
 
@@ -140,8 +141,17 @@ export class SolarScene {
 
   // ---- construction ----
 
-  private texture(name: string): THREE.Texture {
-    const tex = new THREE.TextureLoader().load(`${BASE}textures/${name}`, () => this.invalidate());
+  private texture(name: string, onError?: () => void): THREE.Texture {
+    const tex = new THREE.TextureLoader().load(
+      `${BASE}textures/${name}`,
+      () => this.invalidate(),
+      undefined,
+      () => {
+        console.warn(`Texture ${name} did not load; drawing a fallback.`);
+        onError?.();
+        this.invalidate();
+      },
+    );
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
     return tex;
@@ -217,21 +227,25 @@ export class SolarScene {
       tilt.rotation.x = equatorRotationX(data.axialTiltDeg);
       group.add(tilt);
 
-      let material: THREE.Material;
-      if (data.name === "Earth") {
-        material = earthMaterial(this.texture("earth.jpg"), this.texture("earth_night.jpg"));
-      } else {
-        material = new THREE.MeshStandardMaterial({ map: this.texture(data.texture!), roughness: 1, metalness: 0 });
-      }
-      const mesh = new THREE.Mesh(sphere, material);
+      const mesh = new THREE.Mesh(sphere);
+      const flat = () => showFlatColour(mesh, data.color);
+      mesh.material =
+        data.name === "Earth"
+          ? earthMaterial(this.texture("earth.jpg", flat), this.texture("earth_night.jpg"))
+          : new THREE.MeshStandardMaterial({ map: this.texture(data.texture!, flat), roughness: 1, metalness: 0 });
       mesh.scale.setScalar(radius);
       tilt.add(mesh);
 
       if (data.name === "Earth") {
-        const clouds = new THREE.Mesh(
-          sphere,
-          new THREE.MeshStandardMaterial({ color: 0xffffff, alphaMap: this.texture("earth_clouds.jpg"), transparent: true, opacity: 0.85, depthWrite: false, roughness: 1 }),
-        );
+        const clouds = new THREE.Mesh(sphere);
+        clouds.material = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          alphaMap: this.texture("earth_clouds.jpg", () => (clouds.visible = false)),
+          transparent: true,
+          opacity: 0.85,
+          depthWrite: false,
+          roughness: 1,
+        });
         clouds.scale.setScalar(radius * 1.012);
         clouds.name = "clouds";
         tilt.add(clouds);
@@ -263,8 +277,13 @@ export class SolarScene {
       uv.setXY(i, (r - inner) / (outer - inner), 0.5);
     }
     // Unlit on purpose: the Sun is nearly edge-on to the ring plane, so a lit ring would render almost black.
-    const mat = new THREE.MeshBasicMaterial({
-      map: this.texture("saturn_ring_alpha.png"),
+    const mat: THREE.MeshBasicMaterial = new THREE.MeshBasicMaterial({
+      map: this.texture("saturn_ring_alpha.png", () => {
+        // Without the mask the ring would render as an opaque black band; a faint plain ring is closer.
+        mat.map = null;
+        mat.opacity = 0.45;
+        mat.needsUpdate = true;
+      }),
       color: 0xd6cdb8,
       transparent: true,
       side: THREE.DoubleSide,
