@@ -8,8 +8,9 @@ import { missionCurve, missionMarkerAt, missionPathVisible } from "../astro/miss
 import {
   SUN_VISUAL_RADIUS,
   type DistanceMode,
-  moonOffset,
-  moonOrbitPoint,
+  equatorRotationX,
+  moonSceneOffset,
+  moonSceneOrbitPoint,
   planetScenePosition,
   spinAngle,
   toScene,
@@ -213,7 +214,7 @@ export class SolarScene {
       const radius = visualRadius(data.radiusKm);
       const group = new THREE.Group();
       const tilt = new THREE.Group();
-      tilt.rotation.x = -(data.axialTiltDeg * Math.PI) / 180;
+      tilt.rotation.x = equatorRotationX(data.axialTiltDeg);
       group.add(tilt);
 
       let material: THREE.Material;
@@ -276,7 +277,6 @@ export class SolarScene {
 
   private buildMoons(): void {
     const sphere = new THREE.SphereGeometry(1, 40, 20);
-    const radiusOf = (n: string) => PLANETS.find((p) => p.name === n)!.radiusKm;
     for (const data of MOONS) {
       const parent = this.planets.find((p) => p.data.name === data.parent)!;
       const spec = SURFACES[data.name]!;
@@ -287,7 +287,7 @@ export class SolarScene {
       parent.group.add(mesh);
 
       const pts: THREE.Vector3[] = [];
-      for (let i = 0; i <= 96; i++) pts.push(new THREE.Vector3(...moonOrbitPoint(data, radiusOf(data.parent), (i / 96) * Math.PI * 2)));
+      for (let i = 0; i <= 96; i++) pts.push(new THREE.Vector3(...moonSceneOrbitPoint(data, parent.data, (i / 96) * Math.PI * 2)));
       const ring = new THREE.Line(
         new THREE.BufferGeometry().setFromPoints(pts),
         new THREE.LineBasicMaterial({ color: new THREE.Color(data.accent), transparent: true, opacity: 0.3 }),
@@ -366,7 +366,7 @@ export class SolarScene {
       if (clouds) clouds.rotation.y = p.mesh.rotation.y * 1.0 + (this.spinFrozen ? 0 : ((ms / 86_400_000) % 1000) * 0.0008);
     }
     for (const m of this.moons) {
-      const [x, y, z] = moonOffset(m.data, PLANETS.find((p) => p.name === m.data.parent)!.radiusKm, ms);
+      const [x, y, z] = moonSceneOffset(m.data, m.parent.data, ms);
       m.mesh.position.set(x, y, z);
     }
     this.sun.rotation.y = this.spinFrozen ? 0 : (ms / 86_400_000) * 0.1;

@@ -1,6 +1,7 @@
+import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { MOONS } from "../src/data/bodies";
-import { moonOffset, moonVisualDistance, scaleDistance, spinAngle, toScene, visualRadius } from "../src/astro/layout";
+import { MOONS, PLANETS } from "../src/data/bodies";
+import { equatorRotationX, moonOffset, moonSceneOffset, moonVisualDistance, scaleDistance, spinAngle, toScene, visualRadius } from "../src/astro/layout";
 import { J2000_MS } from "../src/astro/time";
 
 describe("layout", () => {
@@ -48,5 +49,34 @@ describe("layout", () => {
     expect(Math.cos(noon)).toBeCloseTo(1, 9);
     const midnight = spinAngle("Earth", 23.934, Date.UTC(2024, 5, 1, 0), sun);
     expect(Math.cos(midnight)).toBeCloseTo(-1, 9);
+  });
+});
+
+describe("moon orbit planes", () => {
+  const parentOf = (name: string) => PLANETS.find((p) => p.name === name)!;
+  /** Normal of the parent's equator (and ring plane) in scene coordinates, from the same rotation the tilt group uses. */
+  const equatorNormal = (tiltDeg: number) => {
+    const g = new THREE.Group();
+    g.rotation.x = equatorRotationX(tiltDeg);
+    g.updateMatrixWorld();
+    return new THREE.Vector3(0, 1, 0).applyMatrix4(g.matrixWorld).normalize();
+  };
+
+  it("keeps Titan and the Galilean moons in their planet's equatorial plane", () => {
+    for (const m of MOONS.filter((x) => x.parent !== "Earth")) {
+      const parent = parentOf(m.parent);
+      const n = equatorNormal(parent.axialTiltDeg);
+      for (let day = 0; day < 40; day += 3.7) {
+        const v = new THREE.Vector3(...moonSceneOffset(m, parent, J2000_MS + day * 86_400_000));
+        const outOfPlaneDeg = (Math.asin(Math.abs(v.dot(n)) / v.length()) * 180) / Math.PI;
+        expect(outOfPlaneDeg).toBeLessThanOrEqual(m.inclinationDeg + 1e-6);
+      }
+    }
+  });
+
+  it("leaves the Moon on its orbit about the ecliptic", () => {
+    const moon = MOONS.find((m) => m.name === "Moon")!;
+    const ms = J2000_MS + 5 * 86_400_000;
+    expect(moonSceneOffset(moon, parentOf("Earth"), ms)).toEqual(moonOffset(moon, 6371, ms));
   });
 });
