@@ -80,7 +80,7 @@ Newsreader for words, IBM Plex Mono only for figures (clock, stats, speeds, year
 
 ## Layout
 
-Desktop: plate top left, index top right, a three-column dock (time, view, tours) along the bottom. Phones in portrait: the dock becomes tabs, the index a scrolling strip, the plate sits above them. Phones in landscape (height 500 px or less): tabs, a two-column time panel, plate top left, index on the right. The camera is offset so the focused body is centred in the area the panels leave free, and labels are kept out from under the panels.
+Wide screens: plate top left, index top right, a three-column dock (time, view, tours) along the bottom. Up to 980 px wide the dock becomes tabs so it never covers the plate. Phones in portrait: tabs, the index a scrolling strip, the plate above them. Phones in landscape (height 500 px or less): tabs, a two-column time panel, plate top left, index on the right. The camera is offset so the focused body is centred in the area the panels leave free, and labels are kept out from under the panels.
 
 ## Elevation & Depth
 
