@@ -296,11 +296,22 @@ function start(): void {
     ticks.appendChild(now);
   }
   const dateInput = $<HTMLInputElement>("date");
+  // Chrome fires change after every segment, so typing 2026 passes through the years 0002, 0020 and 0202.
+  // Show the message once typing pauses, or on Enter, instead of flashing it on each digit.
+  let reportTimer = 0;
+  const reportDate = () => {
+    clearTimeout(reportTimer);
+    if (document.activeElement === dateInput && dateInput.validity.customError) dateInput.reportValidity();
+  };
+  dateInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") reportDate();
+  });
   dateInput.addEventListener("change", () => {
+    clearTimeout(reportTimer);
     const r = parseDateInput(dateInput.value);
     if (r && "error" in r) {
       dateInput.setCustomValidity(r.error);
-      dateInput.reportValidity();
+      reportTimer = window.setTimeout(reportDate, 1200);
       return;
     }
     dateInput.setCustomValidity("");
@@ -313,6 +324,7 @@ function start(): void {
   });
   // A rejected date stays in the field while it has focus; put the shown date back when the user leaves it.
   dateInput.addEventListener("blur", () => {
+    clearTimeout(reportTimer);
     if (!dateInput.validity.customError) return;
     dateInput.setCustomValidity("");
     dateInput.value = dateInputValue(clock.ms);
