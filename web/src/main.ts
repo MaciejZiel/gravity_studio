@@ -5,7 +5,7 @@ import { BOOKMARKS, TOURS, type Tour, type TourStep } from "./data/tours";
 import { MOONS, PLANETS } from "./data/bodies";
 import { moonsOf } from "./astro/layout";
 import { TIMELINE_END_MS, TIMELINE_START_MS } from "./astro/time";
-import { Clock, SPEEDS, dateInputValue, formatUtc } from "./clock";
+import { Clock, SPEEDS, dateInputValue, formatUtc, parseDateInput } from "./clock";
 import { SolarScene } from "./render/scene";
 import { motionPreference, shouldFreezeSpin } from "./motion";
 import { TourRunner } from "./tour";
@@ -251,12 +251,24 @@ function start(): void {
   });
   const dateInput = $<HTMLInputElement>("date");
   dateInput.addEventListener("change", () => {
-    const t = Date.parse(`${dateInput.value}T00:00:00Z`);
-    if (!Number.isNaN(t)) {
-      clock.setTime(t);
+    const r = parseDateInput(dateInput.value);
+    if (r && "error" in r) {
+      dateInput.setCustomValidity(r.error);
+      dateInput.reportValidity();
+      return;
+    }
+    dateInput.setCustomValidity("");
+    if (r) {
+      clock.setTime(r.ms);
       clock.playing = false;
       syncTime(true);
     }
+  });
+  // A rejected date stays in the field while it has focus; put the shown date back when the user leaves it.
+  dateInput.addEventListener("blur", () => {
+    if (!dateInput.validity.customError) return;
+    dateInput.setCustomValidity("");
+    dateInput.value = dateInputValue(clock.ms);
   });
 
   const clockEl = $("clock");

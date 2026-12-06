@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Clock, SPEEDS, dateInputValue, formatUtc } from "../src/clock";
+import { Clock, SPEEDS, dateInputValue, formatUtc, parseDateInput } from "../src/clock";
 import { TIMELINE_END_MS, TIMELINE_START_MS } from "../src/astro/time";
 
 describe("Clock", () => {
@@ -46,5 +46,21 @@ describe("Clock", () => {
   it("formats UTC timestamps", () => {
     expect(formatUtc(Date.UTC(1969, 6, 20, 20, 17, 3))).toBe("1969-07-20 20:17:03");
     expect(dateInputValue(Date.UTC(2024, 3, 8, 18, 18))).toBe("2024-04-08");
+  });
+});
+
+describe("date field", () => {
+  it("reads a date in range as midnight UTC", () => {
+    expect(parseDateInput("1969-07-20")).toEqual({ ms: Date.UTC(1969, 6, 20) });
+    expect(parseDateInput("2165-01-01")).toEqual({ ms: Date.UTC(2165, 0, 1) });
+  });
+  it("rejects a date outside the timeline instead of moving to the nearest end", () => {
+    const r = parseDateInput("1959-12-31");
+    expect("error" in r! && r.error).toMatch(/1960-01-01.*2165-01-01/);
+    expect(parseDateInput("2200-05-01")).toHaveProperty("error");
+  });
+  it("ignores an empty or half-typed value", () => {
+    expect(parseDateInput("")).toBeNull();
+    expect(parseDateInput("20")).toBeNull();
   });
 });

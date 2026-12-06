@@ -99,3 +99,18 @@ export function formatUtc(ms: number): string {
 export function dateInputValue(ms: number): string {
   return formatUtc(ms).slice(0, 10);
 }
+
+/**
+ * Reads the value of the date field. Returns null for an empty or incomplete
+ * value, and an error message for a date outside the timeline, so the field
+ * can say so instead of quietly jumping to the nearest end.
+ */
+export function parseDateInput(value: string): { ms: number } | { error: string } | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const ms = Date.parse(`${value}T00:00:00Z`);
+  if (Number.isNaN(ms)) return null;
+  if (ms < TIMELINE_START_MS || ms > TIMELINE_END_MS) {
+    return { error: `Pick a date between ${dateInputValue(TIMELINE_START_MS)} and ${dateInputValue(TIMELINE_END_MS)}.` };
+  }
+  return { ms };
+}
