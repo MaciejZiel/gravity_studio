@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { heliocentricPosition, longitudeDeg } from "../src/astro/ephemeris";
-import { L2_AU, L2_MIN_SCENE_OFFSET, focusFallback, l2ScenePosition, missionCurve, missionMarkerAt, missionPathVisible, missionPointAt } from "../src/astro/missionpath";
+import { L2_AU, L2_MIN_SCENE_OFFSET, focusFallback, heldAtBody, l2ScenePosition, missionCurve, missionMarkerAt, missionPathVisible, missionPointAt } from "../src/astro/missionpath";
 import { MOONS, PLANETS } from "../src/data/bodies";
 import { MISSIONS, missionJumpMs, type MissionData } from "../src/data/missions";
 import { moonOffset, planetScenePosition, toScene } from "../src/astro/layout";
+import { describe as describeInfo } from "../src/ui/info";
 
 const MODES = ["compressed", "true"] as const;
 const mission = (name: string): MissionData => MISSIONS.find((m) => m.name === name)!;
@@ -153,8 +154,8 @@ describe("mission data", () => {
 describe("mission markers outside the mission dates", () => {
   const DAY = 86_400_000;
   for (const mode of MODES) {
-    it(`hides finished missions after their end date and every mission before launch (${mode})`, () => {
-      for (const name of ["Voyager 1", "Cassini-Huygens", "Parker Solar Probe", "Apollo 11"]) {
+    it(`hides missions after their last waypoint and every mission before launch (${mode})`, () => {
+      for (const name of ["Voyager 1", "Parker Solar Probe", "Apollo 11"]) {
         const m = mission(name);
         const curve = missionCurve(m, mode);
         expect(missionMarkerAt(m, curve, m.launchMs - DAY, mode)).toBeNull();
@@ -180,6 +181,37 @@ describe("mission markers outside the mission dates", () => {
     expect(focusFallback("mission:Voyager 1", missionJumpMs(voyager), MISSIONS)).toBeNull();
     expect(focusFallback("mission:JWST", utc(2026, 12, 6), MISSIONS)).toBeNull();
     expect(focusFallback("Mars", utc(2026, 12, 6), MISSIONS)).toBeNull();
+  });
+});
+
+describe("Cassini stays at Saturn until the end of the mission", () => {
+  for (const mode of MODES) {
+    it(`is at Saturn in 2010 and gone after 15 September 2017 (${mode})`, () => {
+      const m = mission("Cassini-Huygens");
+      const curve = missionCurve(m, mode);
+      const ms = utc(2010, 6, 1);
+      expect(missionMarkerAt(m, curve, ms, mode)!.distanceTo(planet("Saturn", ms, mode))).toBeLessThan(1e-6);
+      expect(missionMarkerAt(m, curve, utc(2017, 9, 14), mode)).not.toBeNull();
+      expect(missionMarkerAt(m, curve, utc(2017, 9, 16), mode)).toBeNull();
+    });
+  }
+
+  it("counts as held at Saturn only after orbit insertion, so the Saturn close-up can leave it out", () => {
+    const m = mission("Cassini-Huygens");
+    expect(heldAtBody(m, utc(2010, 6, 1))).toBe("Saturn");
+    expect(heldAtBody(m, utc(2001, 1, 1))).toBeNull();
+    expect(heldAtBody(mission("JWST"), utc(2026, 12, 6))).toBeNull();
+  });
+});
+
+describe("mission plates say what happens after the last waypoint", () => {
+  const after = (name: string) => describeInfo(`mission:${name}`, utc(2026, 12, 6)).stats.find(([k]) => k === "After that")![1];
+  it("does not call operating spacecraft finished", () => {
+    expect(after("Voyager 1")).toBe("still operating, not drawn");
+    expect(after("Parker Solar Probe")).toBe("still operating, not drawn");
+    expect(after("JWST")).toBe("shown where it is now");
+    expect(after("Cassini-Huygens")).toBe("at its last waypoint until 2017-09-15");
+    expect(after("Apollo 11")).toBe("mission over, not drawn");
   });
 });
 

@@ -34,7 +34,7 @@ Any camera, focus or time change made during a tour pauses it on the current ste
 
 `src/astro/ephemeris.ts` uses the approximate Keplerian elements of Standish and Williams (JPL SSD): Table 1 up to 2050, Table 2a from 2050 to 2165 (the switch moves positions by less than 0.2 degrees), with Newton iteration on Kepler's equation. `src/astro/layout.ts` maps them to the scene: square-root distances by default, linear au in "True distances", enlarged bodies. The Galilean moons and Titan orbit in their planet's equatorial plane, the Moon near the ecliptic; except for the Moon their phases are illustrative.
 
-Missions (`src/data/missions.ts`) are curves through dated waypoints anchored to the same ephemeris, so Voyager 1 is at Jupiter on 5 March 1979 and Cassini at Saturn on 1 July 2004. A finished mission disappears after its last waypoint; JWST is open-ended and stays at the Sun-Earth L2 point on the current date. The Apollo 11 path is drawn only during the flight.
+Missions (`src/data/missions.ts`) are curves through dated waypoints anchored to the same ephemeris, so Voyager 1 is at Jupiter on 5 March 1979 and Cassini at Saturn on 1 July 2004. Where the waypoints stop, so does the drawing: Voyager 1 and Parker are still operating but are not drawn past their last waypoint. JWST stays at the Sun-Earth L2 point on the current date, and Cassini at Saturn until the mission ended on 15 September 2017. The Apollo 11 path is drawn only during the flight.
 
 ## Start-up and rendering
 

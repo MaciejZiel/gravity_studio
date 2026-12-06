@@ -31,10 +31,15 @@ export interface MissionData {
   label: string;
   frame: "heliocentric" | "earth_local";
   launchMs: number;
-  /** Date of the last waypoint. A finished mission is hidden after it. */
+  /** Date of the last waypoint. Without `holdUntilMs` the spacecraft is not drawn after it. */
   endMs: number;
-  /** Still operating: after `endMs` the spacecraft stays at its last anchor, evaluated on the current date. */
-  openEnded?: boolean;
+  /**
+   * After `endMs` the spacecraft stays at its last anchor, evaluated on the current date, until this date:
+   * Infinity for JWST at L2, the end of the mission for Cassini at Saturn.
+   */
+  holdUntilMs?: number;
+  /** Still working, although the path data stops at `endMs` (Voyager 1, Parker). */
+  operating?: boolean;
   color: string;
   waypoints: Waypoint[];
   description: string;
@@ -45,7 +50,7 @@ const utc = (y: number, m: number, d: number, h = 0, min = 0): number => Date.UT
 export const MISSIONS: MissionData[] = [
   {
     name: "Parker Solar Probe", label: "Parker", frame: "heliocentric",
-    launchMs: utc(2018, 8, 12, 7, 31), endMs: utc(2024, 12, 24, 11, 53),
+    launchMs: utc(2018, 8, 12, 7, 31), endMs: utc(2024, 12, 24, 11, 53), operating: true,
     color: "#e4ae66",
     waypoints: [
       { at: utc(2018, 8, 12, 7, 31), anchor: { body: "Earth" }, note: "Launch" },
@@ -62,7 +67,7 @@ export const MISSIONS: MissionData[] = [
   },
   {
     name: "JWST", label: "JWST", frame: "heliocentric",
-    launchMs: utc(2021, 12, 25, 12, 20), endMs: utc(2022, 1, 24, 19, 0), openEnded: true,
+    launchMs: utc(2021, 12, 25, 12, 20), endMs: utc(2022, 1, 24, 19, 0), holdUntilMs: Infinity,
     color: "#b6d6f4",
     waypoints: [
       { at: utc(2021, 12, 25, 12, 20), anchor: { body: "Earth" }, note: "Launch" },
@@ -73,7 +78,7 @@ export const MISSIONS: MissionData[] = [
   },
   {
     name: "Voyager 1", label: "Voyager 1", frame: "heliocentric",
-    launchMs: utc(1977, 9, 5, 12, 56), endMs: utc(1990, 2, 14),
+    launchMs: utc(1977, 9, 5, 12, 56), endMs: utc(1990, 2, 14), operating: true,
     color: "#aaccf4",
     waypoints: [
       { at: utc(1977, 9, 5, 12, 56), anchor: { body: "Earth" }, note: "Launch" },
@@ -85,7 +90,7 @@ export const MISSIONS: MissionData[] = [
   },
   {
     name: "Cassini-Huygens", label: "Cassini", frame: "heliocentric",
-    launchMs: utc(1997, 10, 15, 8, 43), endMs: utc(2004, 7, 1),
+    launchMs: utc(1997, 10, 15, 8, 43), endMs: utc(2004, 7, 1), holdUntilMs: utc(2017, 9, 15, 10, 55),
     color: "#d6c498",
     waypoints: [
       { at: utc(1997, 10, 15, 8, 43), anchor: { body: "Earth" }, note: "Launch" },
@@ -93,9 +98,9 @@ export const MISSIONS: MissionData[] = [
       { at: utc(1999, 6, 24), anchor: { body: "Venus" }, note: "Venus flyby 2" },
       { at: utc(1999, 8, 18), anchor: { body: "Earth" }, note: "Earth flyby" },
       { at: utc(2000, 12, 30), anchor: { body: "Jupiter" }, note: "Jupiter flyby" },
-      { at: utc(2004, 7, 1), anchor: { body: "Saturn" }, note: "Saturn orbit insertion" },
+      { at: utc(2004, 7, 1), anchor: { body: "Saturn" }, note: "Saturn orbit insertion; it orbited Saturn until 15 September 2017" },
     ],
-    description: "Cassini reached Saturn after two Venus flybys, an Earth flyby and a Jupiter flyby. Each waypoint sits at that planet on the encounter date.",
+    description: "Cassini reached Saturn after two Venus flybys, an Earth flyby and a Jupiter flyby, then orbited Saturn until it was sent into the planet on 15 September 2017. Each waypoint sits at that planet on the encounter date.",
   },
   {
     name: "Apollo 11", label: "Apollo 11", frame: "earth_local",

@@ -1,5 +1,5 @@
 import { KM_PER_AU, MOONS, PLANETS, SUN } from "../data/bodies";
-import { MISSIONS } from "../data/missions";
+import { MISSIONS, type MissionData } from "../data/missions";
 import { distanceAu, heliocentricPosition, orbitAt } from "../astro/ephemeris";
 import { moonsOf } from "../astro/layout";
 
@@ -18,6 +18,12 @@ function period(days: number): string {
 
 function utcDate(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
+}
+
+function afterLastWaypoint(m: MissionData): string {
+  if (m.holdUntilMs === Infinity) return "shown where it is now";
+  if (m.holdUntilMs !== undefined) return `at its last waypoint until ${utcDate(m.holdUntilMs)}`;
+  return m.operating ? "still operating, not drawn" : "mission over, not drawn";
 }
 
 export function describe(id: string, ms: number): InfoView {
@@ -82,7 +88,7 @@ export function describe(id: string, ms: number): InfoView {
       stats: [
         ["Launch", utcDate(mission.launchMs)],
         ["Path drawn until", utcDate(mission.endMs)],
-        ["After that", mission.openEnded ? "shown where it is now" : "hidden"],
+        ["After that", afterLastWaypoint(mission)],
         ["Frame", mission.frame === "heliocentric" ? "around the Sun" : "around Earth"],
         ["Path", "simplified, anchored to real positions"],
       ],

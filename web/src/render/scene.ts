@@ -4,7 +4,7 @@ import { MOONS, PLANETS, SUN, type MoonData, type PlanetData } from "../data/bod
 import { MISSIONS, type MissionData } from "../data/missions";
 import type { SceneMode } from "../data/tours";
 import { orbitOutline } from "../astro/ephemeris";
-import { missionCurve, missionMarkerAt, missionPathVisible } from "../astro/missionpath";
+import { heldAtBody, missionCurve, missionMarkerAt, missionPathVisible } from "../astro/missionpath";
 import {
   SUN_VISUAL_RADIUS,
   type DistanceMode,
@@ -432,8 +432,9 @@ export class SolarScene {
         m.marker.position.copy(p);
         m.position.copy(p);
       }
-      // In the Earth close-up only JWST and the Earth-local paths are relevant.
-      const inView = local ? this.focusId === "Earth" : this.focusId !== "Earth" || m.data.name === "JWST";
+      // In the Earth close-up only JWST and the Earth-local paths are relevant; a spacecraft
+      // held at a planet would sit inside it in that planet's close-up.
+      const inView = (local ? this.focusId === "Earth" : this.focusId !== "Earth" || m.data.name === "JWST") && heldAtBody(m.data, this.ms) !== this.focusId;
       m.visible = this.showMissions && inView && p !== null;
       m.line.visible = this.showMissions && missionPathVisible(m.data, this.ms) && (!local || this.focusId === "Earth");
     }

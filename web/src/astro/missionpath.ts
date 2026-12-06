@@ -80,16 +80,16 @@ export function missionPointAt(m: MissionData, curve: THREE.CatmullRomCurve3, ms
   return curve.getPoint((i + frac) / last, out);
 }
 
-/** Launched and not yet finished. Open-ended missions never finish. */
+/** Launched, and either before the last waypoint or still held at it (see holdUntilMs). */
 export function missionActive(m: MissionData, ms: number): boolean {
-  return ms >= m.launchMs && (m.openEnded === true || ms <= m.endMs);
+  return ms >= m.launchMs && ms <= (m.holdUntilMs ?? m.endMs);
 }
 
 /**
  * Where to draw the spacecraft at `ms`, or null when it is not shown: before
- * launch, and after the end of a finished mission. An open-ended mission
- * (JWST) stays at its last anchor, evaluated on `ms`, so it keeps following
- * Earth instead of freezing where it was on the last waypoint date.
+ * launch, and after the last waypoint unless the mission is held there. A held
+ * spacecraft (JWST, Cassini) stays at its last anchor evaluated on `ms`, so it
+ * keeps following Earth or Saturn instead of freezing where it was.
  */
 export function missionMarkerAt(m: MissionData, curve: THREE.CatmullRomCurve3, ms: number, mode: DistanceMode, out = new THREE.Vector3()): THREE.Vector3 | null {
   if (!missionActive(m, ms)) return null;
@@ -104,6 +104,13 @@ export function missionMarkerAt(m: MissionData, curve: THREE.CatmullRomCurve3, m
  */
 export function missionPathVisible(m: MissionData, ms: number): boolean {
   return m.frame === "heliocentric" ? ms >= m.launchMs : missionActive(m, ms);
+}
+
+/** The planet a held spacecraft sits on after its last waypoint (Cassini at Saturn), or null. Its close-up leaves the marker out. */
+export function heldAtBody(m: MissionData, ms: number): string | null {
+  if (ms <= m.endMs || !missionActive(m, ms)) return null;
+  const anchor = m.waypoints[m.waypoints.length - 1]!.anchor;
+  return "body" in anchor ? anchor.body : null;
 }
 
 /** Where the camera should go when the focused spacecraft is no longer on the chart on `ms`, or null to stay. */
