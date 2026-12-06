@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { heliocentricPosition, longitudeDeg } from "../src/astro/ephemeris";
-import { L2_AU, L2_MIN_SCENE_OFFSET, l2ScenePosition, missionCurve, missionMarkerAt, missionPathVisible, missionPointAt } from "../src/astro/missionpath";
+import { L2_AU, L2_MIN_SCENE_OFFSET, focusFallback, l2ScenePosition, missionCurve, missionMarkerAt, missionPathVisible, missionPointAt } from "../src/astro/missionpath";
 import { MOONS, PLANETS } from "../src/data/bodies";
 import { MISSIONS, missionJumpMs, type MissionData } from "../src/data/missions";
 import { moonOffset, planetScenePosition, toScene } from "../src/astro/layout";
@@ -164,12 +164,22 @@ describe("mission markers outside the mission dates", () => {
     });
   }
 
-  it("draws the Apollo 11 path only during the flight, the heliocentric paths always", () => {
+  it("draws the Apollo 11 path only during the flight, the heliocentric paths from launch on", () => {
     const apollo = mission("Apollo 11");
     expect(missionPathVisible(apollo, utc(1969, 7, 20, 20, 17))).toBe(true);
     expect(missionPathVisible(apollo, utc(1970, 7, 20))).toBe(false);
     expect(missionPathVisible(apollo, utc(2026, 7, 20))).toBe(false);
     expect(missionPathVisible(mission("Voyager 1"), utc(2026, 7, 20))).toBe(true);
+    expect(missionPathVisible(mission("Voyager 1"), utc(1965, 1, 1))).toBe(false);
+  });
+
+  it("moves the camera off a spacecraft once it leaves the chart", () => {
+    const voyager = mission("Voyager 1");
+    expect(focusFallback("mission:Voyager 1", voyager.endMs + DAY, MISSIONS)).toBe("Sun");
+    expect(focusFallback("mission:Voyager 1", voyager.launchMs - DAY, MISSIONS)).toBe("Sun");
+    expect(focusFallback("mission:Voyager 1", missionJumpMs(voyager), MISSIONS)).toBeNull();
+    expect(focusFallback("mission:JWST", utc(2026, 12, 6), MISSIONS)).toBeNull();
+    expect(focusFallback("Mars", utc(2026, 12, 6), MISSIONS)).toBeNull();
   });
 });
 

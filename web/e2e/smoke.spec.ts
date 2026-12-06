@@ -227,6 +227,16 @@ test("? opens the keyboard legend", async ({ page }) => {
   await expect(page.locator("#keys")).toBeHidden();
 });
 
+test("the camera leaves a spacecraft when time runs past its last waypoint", async ({ page }) => {
+  await ready(page);
+  await page.locator("#missions button", { hasText: "Voyager" }).click();
+  expect(await page.evaluate(() => window.__gravity!.focus())).toBe("mission:Voyager 1");
+  await page.locator("#date").fill("1990-06-01");
+  await page.locator("#date").dispatchEvent("change");
+  await expect.poll(() => page.evaluate(() => window.__gravity!.focus())).toBe("Sun");
+  await expect(page.locator("#info")).not.toContainText("Voyager");
+});
+
 test("a phone in landscape keeps the plate clear of the controls", async ({ page }) => {
   await page.setViewportSize({ width: 844, height: 390 });
   await ready(page);

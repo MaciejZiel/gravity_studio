@@ -4,6 +4,7 @@ import { MISSIONS, missionJumpMs } from "./data/missions";
 import { BOOKMARKS, TOURS, type Tour, type TourStep } from "./data/tours";
 import { MOONS, PLANETS } from "./data/bodies";
 import { moonsOf } from "./astro/layout";
+import { focusFallback } from "./astro/missionpath";
 import { TIMELINE_END_MS, TIMELINE_START_MS, clampToTimeline } from "./astro/time";
 import { Clock, SPEEDS, dateInputValue, formatUtc, parseDateInput } from "./clock";
 import { SolarScene } from "./render/scene";
@@ -508,6 +509,12 @@ function start(): void {
     scene.setSpinFrozen(shouldFreezeSpin(motion.reduced, clock));
     scene.setTimeRedrawInterval(timeRedrawInterval(clock));
     scene.setTime(clock.ms);
+    const fallback = focusFallback(scene.getFocus(), clock.ms, MISSIONS);
+    if (fallback) {
+      scene.focus(fallback);
+      renderBodies();
+      renderInfo();
+    }
     scene.update(dt);
     syncTime(false);
     if (tours.active) $("tour-bar").style.width = `${(tours.progress * 100).toFixed(1)}%`;

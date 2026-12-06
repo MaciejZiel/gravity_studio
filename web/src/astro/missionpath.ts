@@ -98,10 +98,18 @@ export function missionMarkerAt(m: MissionData, curve: THREE.CatmullRomCurve3, m
 }
 
 /**
- * Heliocentric paths stay on the chart as a record of where the mission went.
- * Earth-local paths (Apollo 11) are aimed at where the Moon was on the flight
- * dates, so they are only drawn during the flight.
+ * Heliocentric paths appear at launch and then stay on the chart as a record
+ * of where the mission went. Earth-local paths (Apollo 11) are aimed at where
+ * the Moon was on the flight dates, so they are only drawn during the flight.
  */
 export function missionPathVisible(m: MissionData, ms: number): boolean {
-  return m.frame === "heliocentric" || missionActive(m, ms);
+  return m.frame === "heliocentric" ? ms >= m.launchMs : missionActive(m, ms);
+}
+
+/** Where the camera should go when the focused spacecraft is no longer on the chart on `ms`, or null to stay. */
+export function focusFallback(focusId: string, ms: number, missions: readonly MissionData[]): string | null {
+  if (!focusId.startsWith("mission:")) return null;
+  const m = missions.find((n) => `mission:${n.name}` === focusId);
+  if (!m || missionActive(m, ms)) return null;
+  return m.frame === "earth_local" ? "Earth" : "Sun";
 }
