@@ -102,7 +102,8 @@ function start(): void {
       const el = $(id);
       if (el.getClientRects().length === 0) continue;
       const r = el.getBoundingClientRect();
-      panels.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+      // The plate's scrim fades out to the right of it; keep labels clear of the fade too.
+      panels.push({ left: r.left, top: r.top, right: r.right + (id === "info" ? 32 : 0), bottom: r.bottom });
     }
     scene.setPanels(panels);
   };
