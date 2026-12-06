@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-/** Screens whose short side is this small get the 1k maps: a fifth of the download and a quarter of the GPU memory of the 2k ones. */
+/** Devices whose screen (not window) has a short side this small get the 1k maps: a fifth of the download and a quarter of the GPU memory of the 2k ones. */
 export const SMALL_SCREEN_PX = 720;
 
 export function isSmallScreen(viewport: { width: number; height: number }): boolean {

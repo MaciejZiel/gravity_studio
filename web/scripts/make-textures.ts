@@ -6,7 +6,7 @@
  * - public/textures/procedural/*.webp: the Sun and the six moons, from the
  *   noise generator in src/render/procedural.ts.
  * - public/textures/1k/*: half-size copies of the planet maps in
- *   ../assets/planets, loaded on screens 720 px wide or narrower.
+ *   ../assets/planets, loaded on devices whose screen has a short side of 720 px or less.
  */
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, statSync } from "node:fs";

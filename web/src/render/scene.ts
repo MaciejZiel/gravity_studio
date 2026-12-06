@@ -153,7 +153,7 @@ export class SolarScene {
 
   /** Loads a planet map (1k or 2k by screen width) or, with `procedural`, a baked map for the Sun or a moon. */
   private texture(name: string, onError?: () => void, procedural = false): THREE.Texture {
-    const url = procedural ? `${BASE}textures/procedural/${proceduralFile(name)}` : textureUrl(name, { width: window.innerWidth, height: window.innerHeight }, BASE);
+    const url = procedural ? `${BASE}textures/procedural/${proceduralFile(name)}` : textureUrl(name, window.screen, BASE);
     const tex = new THREE.TextureLoader().load(
       url,
       () => this.invalidate(),
@@ -387,7 +387,7 @@ export class SolarScene {
 
   /** Full resolution on desktop, at most 1.5x on phones where the extra pixels cost more than they show. */
   private applyPixelRatio(): void {
-    const cap = isSmallScreen({ width: window.innerWidth, height: window.innerHeight }) ? 1.5 : 2;
+    const cap = isSmallScreen(window.screen) ? 1.5 : 2;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap));
   }
 
