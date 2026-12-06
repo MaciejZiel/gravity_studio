@@ -439,9 +439,10 @@ function start(): void {
       const title = `${tour.label}, ${index + 1} of ${tour.steps.length}: ${step.title}`;
       $("tour-title").textContent = title;
       $("tour-caption").textContent = step.caption;
-      announce.textContent = title;
       markTour(tour.id);
       applyStep(step);
+      // After applyStep: a step that changes the focus would otherwise replace this with the body's name.
+      announce.textContent = title;
     },
     exit: () => {
       document.body.classList.remove("touring");

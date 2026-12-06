@@ -227,6 +227,15 @@ test("? opens the keyboard legend", async ({ page }) => {
   await expect(page.locator("#keys")).toBeHidden();
 });
 
+test("a tour step that changes the focus announces the step, not the body", async ({ page }) => {
+  await ready(page);
+  await page.locator("#tours button", { hasText: "Grand Tour" }).click();
+  await page.locator("#tour-next").click();
+  await page.locator("#tour-next").click();
+  await expect(page.locator("#tour-title")).toContainText("Earth System");
+  await expect(page.locator("#announce")).toHaveText("Grand Tour, 3 of 7: Earth System");
+});
+
 test("Escape that closes the legend leaves a running tour alone", async ({ page }) => {
   await ready(page);
   await page.locator("#tours button", { hasText: "Grand Tour" }).click();
