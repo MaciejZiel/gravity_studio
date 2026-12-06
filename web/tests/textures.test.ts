@@ -24,9 +24,10 @@ describe("planet texture fallback", () => {
 });
 
 describe("texture size", () => {
-  it("loads the 1k maps on screens 720 px wide or narrower and the 2k maps elsewhere", () => {
-    expect(textureUrl("mars.jpg", 390, "./")).toBe("./textures/1k/mars.jpg");
-    expect(textureUrl("mars.jpg", 720, "./")).toBe("./textures/1k/mars.jpg");
-    expect(textureUrl("mars.jpg", 1440, "./")).toBe("./textures/mars.jpg");
+  it("loads the 1k maps when the short side of the screen is 720 px or less, phones in landscape included", () => {
+    expect(textureUrl("mars.jpg", { width: 390, height: 844 }, "./")).toBe("./textures/1k/mars.jpg");
+    expect(textureUrl("mars.jpg", { width: 844, height: 390 }, "./")).toBe("./textures/1k/mars.jpg");
+    expect(textureUrl("mars.jpg", { width: 1440, height: 900 }, "./")).toBe("./textures/mars.jpg");
+    expect(textureUrl("mars.jpg", { width: 768, height: 1024 }, "./")).toBe("./textures/mars.jpg");
   });
 });

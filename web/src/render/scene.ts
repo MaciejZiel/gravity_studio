@@ -19,7 +19,7 @@ import {
 import { J2000_MS, MS_PER_DAY } from "../astro/time";
 import { atmosphereMaterial, earthMaterial } from "./earth";
 import { proceduralFile, rng } from "./procedural";
-import { renderGlow, showFlatColour, textureUrl } from "./textures";
+import { isSmallScreen, renderGlow, showFlatColour, textureUrl } from "./textures";
 import { clusterOf, placeLabels, type Bounds, type LabelRequest } from "./labels";
 
 export type FocusId = string; // "Sun", planet, moon, or "mission:<name>"
@@ -153,7 +153,7 @@ export class SolarScene {
 
   /** Loads a planet map (1k or 2k by screen width) or, with `procedural`, a baked map for the Sun or a moon. */
   private texture(name: string, onError?: () => void, procedural = false): THREE.Texture {
-    const url = procedural ? `${BASE}textures/procedural/${proceduralFile(name)}` : textureUrl(name, window.innerWidth, BASE);
+    const url = procedural ? `${BASE}textures/procedural/${proceduralFile(name)}` : textureUrl(name, { width: window.innerWidth, height: window.innerHeight }, BASE);
     const tex = new THREE.TextureLoader().load(
       url,
       () => this.invalidate(),
@@ -385,9 +385,9 @@ export class SolarScene {
     this.dirty = true;
   }
 
-  /** Full resolution on desktop, at most 1.5x on narrow screens where the extra pixels cost more than they show. */
+  /** Full resolution on desktop, at most 1.5x on phones where the extra pixels cost more than they show. */
   private applyPixelRatio(): void {
-    const cap = window.innerWidth <= 720 ? 1.5 : 2;
+    const cap = isSmallScreen({ width: window.innerWidth, height: window.innerHeight }) ? 1.5 : 2;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap));
   }
 

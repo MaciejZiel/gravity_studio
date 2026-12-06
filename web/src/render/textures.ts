@@ -1,10 +1,14 @@
 import * as THREE from "three";
 
-/** Screens this narrow get the 1k maps: half the download and a quarter of the GPU memory of the 2k ones. */
+/** Screens whose short side is this small get the 1k maps: a fifth of the download and a quarter of the GPU memory of the 2k ones. */
 export const SMALL_SCREEN_PX = 720;
 
-export function textureUrl(name: string, viewportWidth: number, base: string): string {
-  return viewportWidth <= SMALL_SCREEN_PX ? `${base}textures/1k/${name}` : `${base}textures/${name}`;
+export function isSmallScreen(viewport: { width: number; height: number }): boolean {
+  return Math.min(viewport.width, viewport.height) <= SMALL_SCREEN_PX;
+}
+
+export function textureUrl(name: string, viewport: { width: number; height: number }, base: string): string {
+  return isSmallScreen(viewport) ? `${base}textures/1k/${name}` : `${base}textures/${name}`;
 }
 
 /** A map that failed to load would leave the planet black; draw it in its flat colour instead. */
