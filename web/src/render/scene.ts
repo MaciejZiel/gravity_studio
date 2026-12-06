@@ -20,6 +20,7 @@ import { J2000_MS, MS_PER_DAY } from "../astro/time";
 import { atmosphereMaterial, earthMaterial } from "./earth";
 import { proceduralFile, rng } from "./procedural";
 import { renderGlow, showFlatColour, textureUrl } from "./textures";
+import { clusterOf, placeLabels, type Bounds, type LabelRequest } from "./labels";
 
 export type FocusId = string; // "Sun", planet, moon, or "mission:<name>"
 
@@ -73,6 +74,9 @@ export class SolarScene {
   private readonly missions: MissionNode[] = [];
   private sun!: THREE.Mesh;
   private sunLabel!: HTMLElement;
+  /** Stands in for the four inner-planet labels when they would sit on top of each other. */
+  private innerLabel!: HTMLElement;
+  private readonly labelSizes = new Map<HTMLElement, { w: number; h: number }>();
   private readonly labelsRoot: HTMLElement;
   private mode: DistanceMode = "compressed";
   private ms = Date.now();
@@ -101,6 +105,7 @@ export class SolarScene {
   private drawnMs = NaN;
   private contextLost = false;
   private insets = { top: 0, bottom: 0 };
+  private panels: Bounds[] = [];
 
   constructor(private readonly opts: SceneOptions) {
     this.labelsRoot = opts.labels;
@@ -227,6 +232,12 @@ export class SolarScene {
     this.sun.add(glow);
     glow.scale.setScalar(7);
     this.sunLabel = this.makeLabel(SUN.name);
+    this.innerLabel = this.makeLabel("Mercury\u2013Mars");
+    // Label widths change when the web fonts arrive.
+    document.fonts?.addEventListener?.("loadingdone", () => {
+      this.labelSizes.clear();
+      this.invalidate();
+    });
   }
 
   private buildPlanets(): void {
@@ -612,6 +623,12 @@ export class SolarScene {
     this.applyInsets();
   }
 
+  /** Panels that sit over the view; labels are kept out from under them. */
+  setPanels(panels: Bounds[]): void {
+    this.panels = panels;
+    this.invalidate();
+  }
+
   private applyInsets(): void {
     const w = Math.max(1, this.opts.canvas.clientWidth);
     const h = Math.max(1, this.opts.canvas.clientHeight);
@@ -684,35 +701,87 @@ export class SolarScene {
     this.updateLabels();
   }
 
+  private labelSize(el: HTMLElement): { w: number; h: number } {
+    let size = this.labelSizes.get(el);
+    if (!size) {
+      el.style.display = "block";
+      size = { w: el.offsetWidth, h: el.offsetHeight };
+      if (size.w > 0) this.labelSizes.set(el, size);
+    }
+    return size;
+  }
+
   private updateLabels(): void {
-    const rect = this.opts.canvas.getBoundingClientRect();
-    const place = (el: HTMLElement, world: THREE.Vector3, show: boolean, offsetPx: number) => {
-      if (!show || !this.showLabels) {
-        el.style.display = "none";
-        return;
-      }
+    const all = [this.sunLabel, this.innerLabel, ...this.planets.map((p) => p.label), ...this.moons.map((m) => m.label), ...this.missions.map((m) => m.label)];
+    if (!this.showLabels) {
+      for (const el of all) el.style.display = "none";
+      return;
+    }
+    const w = this.opts.canvas.clientWidth;
+    const h = this.opts.canvas.clientHeight;
+    const screen = (world: THREE.Vector3): { x: number; y: number } | null => {
       const p = this.tmp.copy(world).project(this.camera);
-      if (p.z > 1 || Math.abs(p.x) > 1.05 || Math.abs(p.y) > 1.05) {
+      if (p.z > 1 || Math.abs(p.x) > 1.05 || Math.abs(p.y) > 1.05) return null;
+      return { x: ((p.x + 1) / 2) * w, y: ((1 - p.y) / 2) * h };
+    };
+    const requests: LabelRequest[] = [];
+    const idOf = new Map<HTMLElement, string>();
+    const ask = (id: string, el: HTMLElement, at: { x: number; y: number } | null, offset: number, priority: number) => {
+      if (!at) return;
+      const { w: lw, h: lh } = this.labelSize(el);
+      idOf.set(el, id);
+      requests.push({ id, x: at.x, y: at.y, offset, w: lw, h: lh, priority: this.focusId === id ? 0 : priority });
+    };
+
+    const origin = new THREE.Vector3();
+    ask("Sun", this.sunLabel, screen(origin), Math.min(this.screenRadius(SUN_VISUAL_RADIUS, origin), 400), 1);
+
+    // From far away Mercury to Mars crowd around the Sun; name them once.
+    const inner = this.planets.slice(0, 4);
+    const innerPts = inner.map((p) => screen(p.group.position));
+    const focusInner = inner.some((p) => p.data.name === this.focusId);
+    const cluster = !focusInner && innerPts.every((p) => p !== null) ? clusterOf(innerPts as { x: number; y: number }[], 90) : null;
+    if (cluster) ask("inner", this.innerLabel, cluster, cluster.radius, 2);
+    this.planets.forEach((p, i) => {
+      if (cluster && i < 4) return;
+      ask(p.data.name, p.label, screen(p.group.position), Math.min(this.screenRadius(p.radius, p.group.position), 400), 2 + i / 100);
+    });
+
+    // A moon or spacecraft passing behind a planet is hidden by its disc; so is its name.
+    const behindPlanet = (world: THREE.Vector3, at: { x: number; y: number } | null): boolean => {
+      if (!at) return false;
+      const d = this.camera.position.distanceTo(world);
+      return this.planets.some((p) => {
+        if (this.camera.position.distanceTo(p.group.position) >= d) return false;
+        const c = screen(p.group.position);
+        return c !== null && Math.hypot(at.x - c.x, at.y - c.y) < this.screenRadius(p.radius, p.group.position);
+      });
+    };
+    for (const m of this.moons) {
+      const near = this.focusId === m.data.name || this.focusId === m.parent.data.name || this.camera.position.distanceTo(m.parent.group.position) < m.parent.radius * 14;
+      if (!near || !m.mesh.visible) continue;
+      const world = m.mesh.getWorldPosition(new THREE.Vector3());
+      const at = screen(world);
+      if (!behindPlanet(world, at)) ask(m.data.name, m.label, at, this.screenRadius(m.radius, world), 3);
+    }
+    for (const ms of this.missions) {
+      if (!ms.visible) continue;
+      const at = screen(ms.position);
+      if (!behindPlanet(ms.position, at)) ask(`mission:${ms.data.name}`, ms.label, at, 4, 4);
+    }
+
+    const placed = placeLabels(requests, { left: 4, top: this.insets.top, right: w - 4, bottom: h - this.insets.bottom }, this.panels);
+    for (const el of all) {
+      const id = idOf.get(el);
+      const p = id === undefined ? null : placed.get(id);
+      if (!p) {
         el.style.display = "none";
-        return;
+        continue;
       }
       el.style.display = "block";
-      const x = ((p.x + 1) / 2) * rect.width;
-      const y = ((1 - p.y) / 2) * rect.height;
-      el.style.transform = `translate(${x + offsetPx}px, ${y}px) translateY(-50%)`;
-    };
-    place(this.sunLabel, new THREE.Vector3(), true, 14);
-    for (const p of this.planets) {
-      // Labels sit to the right of the body by about its on-screen radius plus a gap.
-      const px = this.screenRadius(p.radius, p.group.position);
-      place(p.label, p.group.position, true, Math.min(px, 400) + 8);
+      el.dataset.side = p.side;
+      el.style.transform = `translate(${Math.round(p.left)}px, ${Math.round(p.top)}px)`;
     }
-    for (const m of this.moons) {
-      const show = this.focusId === m.data.name || this.focusId === m.parent.data.name || this.camera.position.distanceTo(m.parent.group.position) < m.parent.radius * 14;
-      const world = m.mesh.getWorldPosition(new THREE.Vector3());
-      place(m.label, world, show && m.mesh.visible, this.screenRadius(m.radius, world) + 6);
-    }
-    for (const ms of this.missions) place(ms.label, ms.position, ms.visible, 10);
   }
 
   private screenRadius(radius: number, world: THREE.Vector3): number {
