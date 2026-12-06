@@ -174,6 +174,12 @@ describe("mission markers outside the mission dates", () => {
     expect(missionPathVisible(mission("Voyager 1"), utc(1965, 1, 1))).toBe(false);
   });
 
+  it("drops the transfer path of a held spacecraft once it has arrived, since the marker moves on without it", () => {
+    expect(missionPathVisible(mission("JWST"), utc(2022, 1, 10))).toBe(true);
+    expect(missionPathVisible(mission("JWST"), utc(2026, 12, 6))).toBe(false);
+    expect(missionPathVisible(mission("Cassini-Huygens"), utc(2010, 6, 1))).toBe(false);
+  });
+
   it("moves the camera off a spacecraft once it leaves the chart", () => {
     const voyager = mission("Voyager 1");
     expect(focusFallback("mission:Voyager 1", voyager.endMs + DAY, MISSIONS)).toBe("Sun");

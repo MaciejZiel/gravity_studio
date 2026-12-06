@@ -99,11 +99,14 @@ export function missionMarkerAt(m: MissionData, curve: THREE.CatmullRomCurve3, m
 
 /**
  * Heliocentric paths appear at launch and then stay on the chart as a record
- * of where the mission went. Earth-local paths (Apollo 11) are aimed at where
- * the Moon was on the flight dates, so they are only drawn during the flight.
+ * of where the mission went, except for a held spacecraft (JWST, Cassini):
+ * its marker moves on with the planet, so the path is dropped on arrival.
+ * Earth-local paths (Apollo 11) are aimed at where the Moon was on the flight
+ * dates, so they are only drawn during the flight.
  */
 export function missionPathVisible(m: MissionData, ms: number): boolean {
-  return m.frame === "heliocentric" ? ms >= m.launchMs : missionActive(m, ms);
+  if (m.frame === "earth_local" || m.holdUntilMs !== undefined) return ms >= m.launchMs && ms <= m.endMs;
+  return ms >= m.launchMs;
 }
 
 /** The planet a held spacecraft sits on after its last waypoint (Cassini at Saturn), or null. Its close-up leaves the marker out. */
