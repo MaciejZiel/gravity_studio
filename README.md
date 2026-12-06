@@ -1,6 +1,6 @@
 # Gravity Studio
 
-Where are the planets today, or on the day Voyager 1 launched? Gravity Studio answers that for any date from 1960 to 2165. It runs in the browser at **[gravity.maciejzielinski.dev](https://gravity.maciejzielinski.dev)**: planet positions come from JPL's approximate orbital elements, and the view is drawn with Three.js and set like a printed star atlas.
+Where are the planets today, or on the day Voyager 1 launched? Gravity Studio answers that for any date from 1960 to 2165. It runs in the browser at [gravity.maciejzielinski.dev](https://gravity.maciejzielinski.dev). Planet positions come from JPL's approximate orbital elements, and the view is drawn with Three.js in the style of a printed star atlas.
 
 ![The Solar System running at 10 days per second: planets move along their orbits while the clock and timeline advance](docs/web-timelapse.gif)
 
@@ -13,7 +13,15 @@ Where are the planets today, or on the day Voyager 1 launched? Gravity Studio an
 - Click or tap any body for a close-up and a plate of its figures; two guided tours.
 - Works on phones in portrait and landscape, and with the keyboard (press `?` for the list).
 
-How it is built, the accuracy notes and the commands are in [web/README.md](web/README.md).
+## Run it locally
+
+```bash
+cd web
+npm ci
+npm run dev
+```
+
+`npm test` runs the unit tests (vitest) and `npm run test:e2e` the Playwright smoke tests. CI runs the type check, unit tests, build and e2e tests on every change to `web/` or `assets/planets/`. How positions are computed, start-up details and the keyboard map are in [web/README.md](web/README.md).
 
 ## Accuracy, and what I simplified
 
@@ -21,11 +29,11 @@ Planet positions use the Keplerian elements of Standish and Williams (JPL), solv
 
 - Sizes are enlarged and distances compressed (square root of au) so everything stays visible. "True distances" switches to linear au.
 - Moons other than the Moon have illustrative phases on circular orbits.
-- Mission paths are smooth curves through dated waypoints placed at the bodies they met; between the waypoints they are interpolations, not trajectories.
+- Mission paths are smooth curves through dated waypoints placed at the bodies they met; between the waypoints the path is interpolated, so it only approximates the real trajectory.
 
 ## The desktop prototype
 
-The repository started as a Pygame app, and it is still here in `orbit_sim/`. It is the earlier prototype: orbits are simplified ellipses rather than an ephemeris, and I no longer develop it beyond fixing bugs. The browser version replaced it.
+The repository started as a Pygame app, and it is still here in `orbit_sim/`. Its orbits are simplified ellipses without an ephemeris, and I only fix bugs in it.
 
 ![The desktop prototype: the full system view with mission paths and the Earth sky strip](docs/desktop-system.png)
 
@@ -38,7 +46,7 @@ pip install -r requirements.txt
 python main.py
 ```
 
-Settings are stored in `.gravity_studio/` in the working directory. A one-file build: `pip install pyinstaller`, then `python scripts/build_desktop.py`. The tests run without a display:
+Settings are stored in `.gravity_studio/` in the working directory. A one-file build: `pip install pyinstaller`, then `python scripts/build_desktop.py`. The tests run without a display, and CI runs them on Python 3.10 to 3.13:
 
 ```bash
 pip install -r requirements.txt pytest ruff
@@ -57,4 +65,4 @@ SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy pytest
 
 ## License
 
-The code is MIT, see [LICENSE](LICENSE). The planet textures in `assets/planets/` are from [Solar System Scope](https://www.solarsystemscope.com/textures/) under CC BY 4.0, which is not the code's licence. Third-party components are listed in [3rdparty_licenses.md](3rdparty_licenses.md).
+The code is MIT, see [LICENSE](LICENSE). The planet textures in `assets/planets/` are from [Solar System Scope](https://www.solarsystemscope.com/textures/) under CC BY 4.0. Third-party components are listed in [3rdparty_licenses.md](3rdparty_licenses.md).

@@ -38,8 +38,8 @@ Missions (`src/data/missions.ts`) are curves through dated waypoints anchored to
 
 ## Start-up and rendering
 
-- The Sun and moon maps are generated from noise by `scripts/make-textures.ts` and committed as WebP (114 kB in all). Generating them in the page used to block start-up for about 1.8 s.
-- Devices whose screen has a short side under 720 px (phones, also in landscape) load 1k copies of the planet maps: about 0.8 MB instead of 4.6 MB.
+- The Sun and moon maps are generated from noise ahead of time by `scripts/make-textures.ts` and committed as WebP (114 kB in all), so the page does not spend start-up time on them.
+- Devices whose screen has a short side under 720 px (phones, also in landscape) load 1k copies of the planet maps: about 0.7 MB instead of 4.6 MB.
 - Frames are drawn only when something changes. In live mode and up to 1 min/s the clock alone asks for two frames a second; camera moves and input draw at once.
 
 Measured in headless Chromium with SwiftShader (no GPU) against a local static server, median of 5 loads: the script finishes setting up the scene after about 0.1 s instead of 1.35 s, and at 390 px wide the first frame appears after 1.4 s instead of 4.0 s. A real GPU draws the first frame much sooner; these numbers only compare the two builds.
