@@ -167,3 +167,32 @@ test("tabs move with arrow keys and point at their panels", async ({ page }) => 
   await expect(page.locator("#tab-time")).toHaveAttribute("aria-selected", "true");
   await expect(page.locator("#tab-view")).toHaveAttribute("tabindex", "-1");
 });
+
+test("the scale-story step presses True distances, and stopping the tour releases it", async ({ page }) => {
+  await ready(page);
+  await page.locator("#tours button", { hasText: "Grand Tour" }).click();
+  for (let i = 0; i < 6; i++) await page.locator("#tour-next").click();
+  await expect(page.locator("#tour-title")).toContainText("Scale Story");
+  expect(await page.evaluate(() => window.__gravity!.mode())).toBe("true");
+  await expect(page.locator("#t-true")).toHaveAttribute("aria-pressed", "true");
+  await page.locator("#tour-stop").click();
+  expect(await page.evaluate(() => window.__gravity!.mode())).toBe("compressed");
+  await expect(page.locator("#t-true")).toHaveAttribute("aria-pressed", "false");
+});
+
+test("dragging the view pauses a running tour until Next", async ({ page }) => {
+  await ready(page);
+  await page.locator("#tours button", { hasText: "Grand Tour" }).click();
+  const title = await page.locator("#tour-title").textContent();
+  const box = (await page.locator("#view").boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 120, box.y + box.height / 3, { steps: 6 });
+  await page.mouse.up();
+  await expect(page.locator("#tour-state")).toBeVisible();
+  await page.waitForTimeout(6000); // the first step lasts 5 s
+  await expect(page.locator("#tour-title")).toHaveText(title!);
+  await page.locator("#tour-next").click();
+  await expect(page.locator("#tour-state")).toBeHidden();
+  await expect(page.locator("#tour-title")).not.toHaveText(title!);
+});

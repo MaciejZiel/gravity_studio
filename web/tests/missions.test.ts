@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { heliocentricPosition, longitudeDeg } from "../src/astro/ephemeris";
 import { L2_AU, L2_MIN_SCENE_OFFSET, l2ScenePosition, missionCurve, missionMarkerAt, missionPathVisible, missionPointAt } from "../src/astro/missionpath";
 import { MOONS, PLANETS } from "../src/data/bodies";
-import { MISSIONS, type MissionData } from "../src/data/missions";
+import { MISSIONS, missionJumpMs, type MissionData } from "../src/data/missions";
 import { moonOffset, planetScenePosition, toScene } from "../src/astro/layout";
 
 const MODES = ["compressed", "true"] as const;
@@ -170,5 +170,16 @@ describe("mission markers outside the mission dates", () => {
     expect(missionPathVisible(apollo, utc(1970, 7, 20))).toBe(false);
     expect(missionPathVisible(apollo, utc(2026, 7, 20))).toBe(false);
     expect(missionPathVisible(mission("Voyager 1"), utc(2026, 7, 20))).toBe(true);
+  });
+});
+
+describe("mission buttons", () => {
+  it("jump to a date during the flight, where the spacecraft is drawn", () => {
+    for (const m of MISSIONS) {
+      const ms = missionJumpMs(m);
+      expect(ms).toBeGreaterThan(m.launchMs);
+      expect(ms).toBeLessThan(m.endMs);
+      expect(missionMarkerAt(m, missionCurve(m, "compressed"), ms, "compressed")).not.toBeNull();
+    }
   });
 });

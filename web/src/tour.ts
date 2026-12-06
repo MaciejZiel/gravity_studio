@@ -5,6 +5,8 @@ export interface TourHooks {
   enter(step: TourStep, tour: Tour, index: number): void;
   /** Called when the tour ends or is stopped. */
   exit(tour: Tour): void;
+  /** Called when the user takes over and the tour stops advancing. */
+  paused?(): void;
 }
 
 /** Steps through a tour on a timer. Time is fed in by the frame loop. */
@@ -14,6 +16,8 @@ export class TourRunner {
   elapsed = 0;
   /** When false (reduced motion) the tour waits for Next instead of advancing on a timer. */
   autoAdvance = true;
+  /** Set when the user moves the camera or the clock; the step stays until Next, Back or Stop. */
+  paused = false;
 
   constructor(private readonly hooks: TourHooks) {}
 
@@ -28,6 +32,12 @@ export class TourRunner {
     const t = this.active;
     this.active = null;
     this.hooks.exit(t);
+  }
+
+  pause(): void {
+    if (!this.active || this.paused) return;
+    this.paused = true;
+    this.hooks.paused?.();
   }
 
   next(): void {
@@ -51,7 +61,7 @@ export class TourRunner {
 
   update(dt: number): void {
     const s = this.step;
-    if (!s || !this.autoAdvance) return;
+    if (!s || !this.autoAdvance || this.paused) return;
     this.elapsed += dt;
     if (this.elapsed >= s.duration) this.next();
   }
@@ -60,6 +70,7 @@ export class TourRunner {
     if (!this.active) return;
     this.index = i;
     this.elapsed = 0;
+    this.paused = false;
     this.hooks.enter(this.active.steps[i]!, this.active, i);
   }
 }

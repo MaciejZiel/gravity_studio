@@ -112,3 +112,8 @@ export const MISSIONS: MissionData[] = [
     description: "Apollo 11 flew from Earth to the Moon, landed on 20 July 1969 and returned. The path is aimed at where the Moon is on the landing date, at the app's enlarged Earth-Moon distance.",
   },
 ];
+
+/** Date a mission button jumps to: 40% of the way from launch to the last waypoint, so the spacecraft is in flight. */
+export function missionJumpMs(m: MissionData): number {
+  return m.launchMs + (m.endMs - m.launchMs) * 0.4;
+}

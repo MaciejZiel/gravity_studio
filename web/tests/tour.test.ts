@@ -31,4 +31,28 @@ describe("TourRunner", () => {
     r.update(2.5);
     expect(r.progress).toBeCloseTo(0.5, 6);
   });
+  it("stops advancing when paused, and Next or Back carries on", () => {
+    const entered: string[] = [];
+    const r = new TourRunner({ enter: (s) => entered.push(s.key), exit: () => {} });
+    r.start(TOURS[0]!);
+    r.update(1);
+    r.pause();
+    r.update(100);
+    expect(r.paused).toBe(true);
+    expect(entered).toEqual(["opening"]);
+    expect(r.progress).toBeCloseTo(1 / TOURS[0]!.steps[0]!.duration, 6);
+    r.next();
+    expect(r.paused).toBe(false);
+    r.update(100);
+    expect(entered.slice(0, 3)).toEqual(["opening", "inner", "earth"]);
+  });
+  it("ignores pause when no tour runs and starts a new tour unpaused", () => {
+    const r = new TourRunner({ enter: () => {}, exit: () => {} });
+    r.pause();
+    expect(r.paused).toBe(false);
+    r.start(TOURS[0]!);
+    r.pause();
+    r.start(TOURS[1]!);
+    expect(r.paused).toBe(false);
+  });
 });
