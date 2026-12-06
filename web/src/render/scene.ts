@@ -94,12 +94,17 @@ export class SolarScene {
   /** Frames actually drawn. Idle frames (nothing changed) are skipped. */
   frames = 0;
   private dirty = true;
+  /** The clock moved; drawn when `timeInterval` ms have passed since the last frame. */
+  private timeDirty = false;
+  private timeInterval = 0;
+  private lastDrawAt = -Infinity;
+  private drawnMs = NaN;
   private contextLost = false;
   private insets = { top: 0, bottom: 0 };
 
   constructor(private readonly opts: SceneOptions) {
     this.labelsRoot = opts.labels;
-    this.renderer = new THREE.WebGLRenderer({ canvas: opts.canvas, antialias: true, powerPreference: "high-performance" });
+    this.renderer = new THREE.WebGLRenderer({ canvas: opts.canvas, antialias: true });
     this.applyPixelRatio();
     this.renderer.setClearColor(0x03050a, 1);
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.01, 4000);
@@ -375,8 +380,15 @@ export class SolarScene {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap));
   }
 
+  /** Shortest gap between frames that only the clock asks for (see timeRedrawInterval). */
+  setTimeRedrawInterval(ms: number): void {
+    this.timeInterval = ms;
+  }
+
   setTime(ms: number): void {
-    if (ms !== this.ms) this.dirty = true;
+    if (ms !== this.ms) this.timeDirty = true;
+    // A jump (bookmark, slider, Live) is drawn at once, not on the next slow tick.
+    if (!(Math.abs(ms - this.drawnMs) <= 60_000)) this.dirty = true;
     this.ms = ms;
     if (!(Math.abs(ms - this.orbitsBuiltFor) < 20 * 365.25 * 86_400_000)) this.rebuildOrbits();
     for (const p of this.planets) {
@@ -645,8 +657,13 @@ export class SolarScene {
     }
     if (this.transitioning || this.goalDistance !== null || this.goalDir !== null) this.dirty = true;
     this.controls.update();
-    if (this.contextLost || !this.dirty) return;
+    const now = performance.now();
+    const timeDue = this.timeDirty && now - this.lastDrawAt >= this.timeInterval;
+    if (this.contextLost || !(this.dirty || timeDue)) return;
     this.dirty = false;
+    this.timeDirty = false;
+    this.lastDrawAt = now;
+    this.drawnMs = this.ms;
     const dist = this.camera.position.distanceTo(this.controls.target);
     this.camera.near = Math.max(0.0008, Math.min(0.5, dist * 0.02, this.focusRadius * 0.4));
     this.camera.far = 4000;

@@ -196,3 +196,13 @@ test("dragging the view pauses a running tour until Next", async ({ page }) => {
   await expect(page.locator("#tour-state")).toBeHidden();
   await expect(page.locator("#tour-title")).not.toHaveText(title!);
 });
+
+test("draws about twice a second in live mode while nothing else moves", async ({ page }) => {
+  await ready(page);
+  await page.waitForTimeout(1500); // let the opening camera move settle
+  const f0 = await page.evaluate(() => window.__gravity!.frames());
+  await page.waitForTimeout(3000);
+  const drawn = (await page.evaluate(() => window.__gravity!.frames())) - f0;
+  expect(drawn).toBeGreaterThanOrEqual(4);
+  expect(drawn).toBeLessThanOrEqual(8);
+});

@@ -7,7 +7,7 @@ import { moonsOf } from "./astro/layout";
 import { TIMELINE_END_MS, TIMELINE_START_MS } from "./astro/time";
 import { Clock, SPEEDS, dateInputValue, formatUtc, parseDateInput } from "./clock";
 import { SolarScene } from "./render/scene";
-import { motionPreference, shouldFreezeSpin } from "./motion";
+import { motionPreference, shouldFreezeSpin, timeRedrawInterval } from "./motion";
 import { TourRunner } from "./tour";
 import { describe } from "./ui/info";
 
@@ -290,7 +290,7 @@ function start(): void {
   const PAUSE = "M7 5h4v14H7zM13 5h4v14h-4z";
   const PLAY = "M8 5v14l11-7z";
   function syncTime(full: boolean): void {
-    clockEl.textContent = `${formatUtc(clock.ms)} UTC`;
+    setText(clockEl, `${formatUtc(clock.ms)} UTC`);
     const state = clock.live ? "Live" : !clock.playing ? "Paused" : `${clock.reverse ? "Reverse " : ""}${SPEEDS[clock.speedIndex]!.label}`;
     if (modeEl.textContent !== state) modeEl.textContent = state;
     modeEl.classList.toggle("live", clock.live);
@@ -303,7 +303,8 @@ function start(): void {
       speeds.querySelectorAll("button").forEach((b, i) => b.setAttribute("aria-pressed", String(i === clock.speedIndex && clock.playing)));
       if (document.activeElement !== dateInput) dateInput.value = dateInputValue(clock.ms);
     }
-    if (!scrubbing) slider.value = String(Math.round(clock.fraction * 10000));
+    const pos = String(Math.round(clock.fraction * 10000));
+    if (!scrubbing && slider.value !== pos) slider.value = pos;
   }
 
   // ---- view controls ----
@@ -464,6 +465,7 @@ function start(): void {
     clock.tick(dt);
     tours.update(dt);
     scene.setSpinFrozen(shouldFreezeSpin(motion.reduced, clock));
+    scene.setTimeRedrawInterval(timeRedrawInterval(clock));
     scene.setTime(clock.ms);
     scene.update(dt);
     syncTime(false);
