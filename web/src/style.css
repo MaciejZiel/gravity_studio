@@ -147,6 +147,7 @@ button.small { min-height: 32px; }
 #credits-open, #keys-open { min-height: var(--target); font-size: var(--fs-meta); font-style: italic; border-bottom-color: var(--line); }
 #keys-open { min-width: var(--target); font-family: var(--mono); font-style: normal; font-size: var(--fs-data); }
 @media (hover: none) and (pointer: coarse) { #keys-open { display: none; } }
+@supports not selector(:popover-open) { #keys, #keys-open { display: none; } }
 
 /* Bodies: an index set in the margin */
 #bodies {

@@ -227,6 +227,20 @@ test("? opens the keyboard legend", async ({ page }) => {
   await expect(page.locator("#keys")).toBeHidden();
 });
 
+test("Escape that closes the legend leaves a running tour alone", async ({ page }) => {
+  await ready(page);
+  await page.locator("#tours button", { hasText: "Grand Tour" }).click();
+  await expect(page.locator("#tourbar")).toBeVisible();
+  await page.locator("#view").focus();
+  await page.keyboard.press("?");
+  await expect(page.locator("#keys")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#keys")).toBeHidden();
+  await expect(page.locator("#tourbar")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#tourbar")).toBeHidden();
+});
+
 test("the camera leaves a spacecraft when time runs past its last waypoint", async ({ page }) => {
   await ready(page);
   await page.locator("#missions button", { hasText: "Voyager" }).click();

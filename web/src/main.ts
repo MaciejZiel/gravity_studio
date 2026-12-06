@@ -478,6 +478,13 @@ function start(): void {
   // ---- keyboard ----
   const credits = $<HTMLDialogElement>("credits");
   const keys = $("keys");
+  // Older Safari and Firefox have no Popover API; the legend and its button are hidden there by CSS.
+  const hasPopover = typeof keys.togglePopover === "function";
+  // The toggle event arrives after keydown, so Escape that closes the legend still sees it open here.
+  let legendOpen = false;
+  keys.addEventListener("toggle", (e) => {
+    legendOpen = (e as ToggleEvent).newState === "open";
+  });
   window.addEventListener("keydown", (e) => {
     if (credits.open) return; // the dialog owns the keyboard, including Escape
     const tag = (e.target as HTMLElement).tagName;
@@ -487,13 +494,13 @@ function start(): void {
     else if (e.key === "0") $("overview").click();
     else if (e.key >= "1" && e.key <= "8") focusBody(PLANETS[Number(e.key) - 1]!.name);
     else if (e.key === "s" || e.key === "S") focusBody("Sun");
-    else if (e.key === "?") keys.togglePopover();
+    else if (e.key === "?" && hasPopover) keys.togglePopover();
     else if (e.key === " " && tag !== "BUTTON") {
       e.preventDefault();
       takeOver();
       clock.togglePlay();
       syncTime(true);
-    } else if (e.key === "Escape" && tours.active) tours.stop();
+    } else if (e.key === "Escape" && tours.active && !legendOpen) tours.stop();
   });
 
   // ---- loop ----
