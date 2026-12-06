@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fbm, rng, valueNoise3 } from "../src/render/procedural";
+import { SURFACES, fbm, proceduralFile, rng, surfacePixels, valueNoise3 } from "../src/render/procedural";
 
 describe("procedural noise", () => {
   it("is deterministic and bounded", () => {
@@ -17,5 +17,18 @@ describe("procedural noise", () => {
     const a = rng(9);
     const b = rng(9);
     expect([a(), a(), a()]).toEqual([b(), b(), b()]);
+  });
+});
+
+describe("baked procedural textures", () => {
+  it("has a committed WebP for every procedural surface", () => {
+    const baked = Object.keys(import.meta.glob("../public/textures/procedural/*.webp")).map((p) => p.split("/").pop());
+    for (const name of Object.keys(SURFACES)) expect(baked, `${name}: run npm run textures`).toContain(proceduralFile(name));
+  });
+  it("generates opaque, repeatable pixels", () => {
+    const a = surfacePixels(SURFACES.Io!, 32, 16);
+    expect(a.length).toBe(32 * 16 * 4);
+    expect(Array.from(a.filter((_, i) => i % 4 === 3)).every((v) => v === 255)).toBe(true);
+    expect(surfacePixels(SURFACES.Io!, 32, 16)).toEqual(a);
   });
 });

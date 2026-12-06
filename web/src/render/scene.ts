@@ -18,8 +18,8 @@ import {
 } from "../astro/layout";
 import { J2000_MS, MS_PER_DAY } from "../astro/time";
 import { atmosphereMaterial, earthMaterial } from "./earth";
-import { SURFACES, renderGlow, renderSurface, rng } from "./procedural";
-import { showFlatColour } from "./textures";
+import { proceduralFile, rng } from "./procedural";
+import { renderGlow, showFlatColour, textureUrl } from "./textures";
 
 export type FocusId = string; // "Sun", planet, moon, or "mission:<name>"
 
@@ -141,9 +141,11 @@ export class SolarScene {
 
   // ---- construction ----
 
-  private texture(name: string, onError?: () => void): THREE.Texture {
+  /** Loads a planet map (1k or 2k by screen width) or, with `procedural`, a baked map for the Sun or a moon. */
+  private texture(name: string, onError?: () => void, procedural = false): THREE.Texture {
+    const url = procedural ? `${BASE}textures/procedural/${proceduralFile(name)}` : textureUrl(name, window.innerWidth, BASE);
     const tex = new THREE.TextureLoader().load(
-      `${BASE}textures/${name}`,
+      url,
       () => this.invalidate(),
       undefined,
       () => {
@@ -203,11 +205,15 @@ export class SolarScene {
   }
 
   private buildSun(): void {
-    const tex = this.canvasTexture(renderSurface(SURFACES.Sun!, 512, 256));
-    this.sun = new THREE.Mesh(
-      new THREE.SphereGeometry(1, 64, 32),
-      new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }),
-    );
+    const mat: THREE.MeshBasicMaterial = new THREE.MeshBasicMaterial({
+      map: this.texture(SUN.name, () => {
+        mat.map = null;
+        mat.color.set(SUN.color);
+        mat.needsUpdate = true;
+      }, true),
+      toneMapped: false,
+    });
+    this.sun = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), mat);
     this.sun.scale.setScalar(SUN_VISUAL_RADIUS);
     this.scene.add(this.sun);
     const glow = new THREE.Sprite(
@@ -298,9 +304,8 @@ export class SolarScene {
     const sphere = new THREE.SphereGeometry(1, 40, 20);
     for (const data of MOONS) {
       const parent = this.planets.find((p) => p.data.name === data.parent)!;
-      const spec = SURFACES[data.name]!;
-      const tex = this.canvasTexture(renderSurface(spec, 512, 256));
-      const mesh = new THREE.Mesh(sphere, new THREE.MeshStandardMaterial({ map: tex, roughness: 1, metalness: 0 }));
+      const mesh = new THREE.Mesh(sphere);
+      mesh.material = new THREE.MeshStandardMaterial({ map: this.texture(data.name, () => showFlatColour(mesh, data.color), true), roughness: 1, metalness: 0 });
       const radius = Math.max(visualRadius(data.radiusKm), 0.006);
       mesh.scale.setScalar(radius);
       parent.group.add(mesh);
