@@ -9,7 +9,7 @@ Where are the planets today, or on the day Voyager 1 launched? Gravity Studio an
 ## What the browser version does
 
 - The Sun, the eight planets and six major moons (the Moon, Io, Europa, Ganymede, Callisto, Titan), with paths for Parker Solar Probe, JWST, Voyager 1, Cassini and Apollo 11.
-- A live clock, speeds from 1 minute to 1000 days per second, a timeline with decade ticks, a date field and bookmarked moments (Apollo 11 landing, the 2024 eclipse, equinox, solstice).
+- A live clock, real time or speeds from 1 minute to 1000 days per second, a timeline with decade ticks, a date field and bookmarked moments (Apollo 11 landing, the 2024 eclipse, equinox, solstice).
 - Click or tap any body for a close-up and a plate of its figures; two guided tours.
 - Works on phones in portrait and landscape, and with the keyboard (press `?` for the list).
 
