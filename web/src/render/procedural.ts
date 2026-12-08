@@ -2,6 +2,10 @@
  * Procedural surface textures for bodies without a photographic map: the Sun and
  * the six major moons. Noise is evaluated on the unit sphere so the maps are
  * seamless at the date line and do not pinch at the poles.
+ *
+ * Generating them takes about two seconds of main-thread time, so the maps are
+ * baked once by `npm run textures` (scripts/make-textures.ts) and committed as
+ * WebP files under public/textures/procedural/. The page only loads the files.
  */
 
 type RGB = [number, number, number];
@@ -132,13 +136,17 @@ export const SURFACES: Record<string, SurfaceSpec> = {
   Titan: { seed: 71, ramp: ["#a07a3c", "#c29a52", "#d9b574", "#e8cf98"], scale: 1.6, octaves: 3, bands: 0.18, contrast: 0.8 },
 };
 
-export function renderSurface(spec: SurfaceSpec, width = 512, height = 256): HTMLCanvasElement {
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return canvas;
-  const img = ctx.createImageData(width, height);
+/** Size of the baked maps. 512 px around keeps a moon sharp when it fills a third of the screen in a close-up. */
+export const PROCEDURAL_SIZE = { width: 512, height: 256 } as const;
+
+/** File name of a baked map, e.g. "io.webp". */
+export function proceduralFile(name: string): string {
+  return `${name.toLowerCase()}.webp`;
+}
+
+/** RGBA pixels of an equirectangular map, row by row from the north pole. */
+export function surfacePixels(spec: SurfaceSpec, width: number, height: number): Uint8ClampedArray {
+  const data = new Uint8ClampedArray(width * height * 4);
   const ramp = spec.ramp.map(hexToRgb);
   const spot = spec.spots ? hexToRgb(spec.spots.color) : null;
   const line = spec.lines ? hexToRgb(spec.lines.color) : null;
@@ -184,28 +192,11 @@ export function renderSurface(spec: SurfaceSpec, width = 512, height = 256): HTM
         col = [col[0] + (line[0] - col[0]) * m, col[1] + (line[1] - col[1]) * m, col[2] + (line[2] - col[2]) * m];
       }
       const o = (py * width + px) * 4;
-      img.data[o] = col[0];
-      img.data[o + 1] = col[1];
-      img.data[o + 2] = col[2];
-      img.data[o + 3] = 255;
+      data[o] = col[0];
+      data[o + 1] = col[1];
+      data[o + 2] = col[2];
+      data[o + 3] = 255;
     }
   }
-  ctx.putImageData(img, 0, 0);
-  return canvas;
-}
-
-/** Radial glow used behind the Sun. */
-export function renderGlow(size = 256): HTMLCanvasElement {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return canvas;
-  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  g.addColorStop(0, "rgba(255,226,150,1)");
-  g.addColorStop(0.18, "rgba(255,190,90,0.55)");
-  g.addColorStop(0.5, "rgba(255,150,50,0.12)");
-  g.addColorStop(1, "rgba(255,120,30,0)");
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, size, size);
-  return canvas;
+  return data;
 }

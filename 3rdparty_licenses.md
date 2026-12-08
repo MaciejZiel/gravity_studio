@@ -18,7 +18,8 @@ Components used by this repository outside of the project's own code. Runtime de
 | https://github.com/microsoft/TypeScript | typescript 5.9.3 (web/, dev) | Apache-2.0 | https://github.com/microsoft/TypeScript/blob/v5.9.3/LICENSE.txt |
 | https://github.com/vitest-dev/vitest | vitest 3.2.7 (web/, dev) | MIT | https://github.com/vitest-dev/vitest/blob/v3.2.7/LICENSE |
 | https://github.com/microsoft/playwright | @playwright/test 1.64.0 (web/, dev) | Apache-2.0 | https://github.com/microsoft/playwright/blob/v1.64.0/LICENSE |
+| https://github.com/DefinitelyTyped/DefinitelyTyped | @types/node 22.20.7 (web/, dev) | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped/blob/master/LICENSE |
 | https://ssd.jpl.nasa.gov/planets/approx_pos.html | JPL approximate Keplerian elements, Standish and Williams (web/src/astro/ephemeris.ts, numeric data only, no code copied) | LicenseRef-JPL-SSD-published-data | https://ssd.jpl.nasa.gov/planets/approx_pos.html |
-| https://www.solarsystemscope.com/textures/ | Solar System Scope planet textures 2k (assets/planets/, web/public/textures/) | CC-BY-4.0 | https://creativecommons.org/licenses/by/4.0/ |
+| https://www.solarsystemscope.com/textures/ | Solar System Scope planet textures 2k (assets/planets/, copied into the web build); 1k downscaled copies in web/public/textures/1k/ | CC-BY-4.0 | https://creativecommons.org/licenses/by/4.0/ |
 | https://github.com/productiontype/Newsreader | Newsreader (web font, latin woff2 via @fontsource/newsreader 5.3.0) | OFL-1.1 | https://github.com/productiontype/Newsreader/blob/master/OFL.txt |
 | https://github.com/IBM/plex | IBM Plex Mono (web font, latin woff2 via @fontsource/ibm-plex-mono 5.3.0) | OFL-1.1 | https://github.com/IBM/plex/blob/master/LICENSE.txt |

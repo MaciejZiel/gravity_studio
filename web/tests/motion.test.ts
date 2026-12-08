@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { motionPreference, shouldFreezeSpin } from "../src/motion";
+import { motionPreference, shouldFreezeSpin, timeRedrawInterval } from "../src/motion";
 import { TOURS } from "../src/data/tours";
 import { TourRunner } from "../src/tour";
 
@@ -58,5 +58,18 @@ describe("TourRunner without auto-advance", () => {
     expect(r.progress).toBe(0);
     r.next();
     expect(entered).toHaveLength(2);
+  });
+});
+
+describe("redraws driven by the clock alone", () => {
+  const clock = (o: Partial<{ live: boolean; playing: boolean; rate: number }>) => ({ live: false, playing: true, rate: 1, ...o });
+  it("draws twice a second in live mode and at 1x or 1 min/s, where nothing visibly moves between frames", () => {
+    expect(timeRedrawInterval(clock({ live: true }))).toBe(500);
+    expect(timeRedrawInterval(clock({ rate: 1 }))).toBe(500);
+    expect(timeRedrawInterval(clock({ rate: 60 }))).toBe(500);
+  });
+  it("draws every frame at faster speeds and right away when the user moves the paused clock", () => {
+    expect(timeRedrawInterval(clock({ rate: 3600 }))).toBe(0);
+    expect(timeRedrawInterval(clock({ playing: false }))).toBe(0);
   });
 });

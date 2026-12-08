@@ -6,7 +6,7 @@
  * Scene axes are three.js axes (+y up), converted from the ecliptic frame as
  * (x, y, z)_ecl -> (x, z, -y).
  */
-import { KM_PER_AU, MOONS, type MoonData } from "../data/bodies";
+import { KM_PER_AU, MOONS, type MoonData, type PlanetData } from "../data/bodies";
 import { daysSinceJ2000 } from "./time";
 import { heliocentricPosition, type Vec3 } from "./ephemeris";
 
@@ -58,6 +58,37 @@ export function moonOrbitPoint(moon: MoonData, parentRadiusKm: number, angle: nu
 export function moonOffset(moon: MoonData, parentRadiusKm: number, ms: number): [number, number, number] {
   const angle = ((moon.phaseDeg + (360 / moon.periodDays) * daysSinceJ2000(ms)) * Math.PI) / 180;
   return moonOrbitPoint(moon, parentRadiusKm, angle);
+}
+
+/**
+ * Rotation about the scene x axis that tilts a planet's frame by its axial
+ * tilt. The renderer applies it to the group holding the planet and its rings.
+ */
+export function equatorRotationX(axialTiltDeg: number): number {
+  return -(axialTiltDeg * Math.PI) / 180;
+}
+
+/**
+ * The Galilean moons and Titan orbit close to their planet's equator (within
+ * half a degree), so their orbits are tilted with the planet. The Moon's orbit
+ * stays near the ecliptic and is left as it is.
+ */
+function toParentFrame(moon: MoonData, parent: PlanetData, p: [number, number, number]): [number, number, number] {
+  if (moon.parent === "Earth") return p;
+  const a = equatorRotationX(parent.axialTiltDeg);
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  return [p[0], p[1] * c - p[2] * s, p[1] * s + p[2] * c];
+}
+
+/** Offset of a moon from its parent at `ms`, in the frame the moon actually orbits in. */
+export function moonSceneOffset(moon: MoonData, parent: PlanetData, ms: number): [number, number, number] {
+  return toParentFrame(moon, parent, moonOffset(moon, parent.radiusKm, ms));
+}
+
+/** Point on a moon's drawn orbit, in the same frame as `moonSceneOffset`. */
+export function moonSceneOrbitPoint(moon: MoonData, parent: PlanetData, angle: number): [number, number, number] {
+  return toParentFrame(moon, parent, moonOrbitPoint(moon, parent.radiusKm, angle));
 }
 
 export function moonsOf(parent: string): MoonData[] {

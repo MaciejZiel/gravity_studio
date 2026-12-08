@@ -79,3 +79,47 @@ export function missionPointAt(m: MissionData, curve: THREE.CatmullRomCurve3, ms
   const frac = (ms - w[i]!.at) / (w[i + 1]!.at - w[i]!.at);
   return curve.getPoint((i + frac) / last, out);
 }
+
+/** Launched, and either before the last waypoint or still held at it (see holdUntilMs). */
+export function missionActive(m: MissionData, ms: number): boolean {
+  return ms >= m.launchMs && ms <= (m.holdUntilMs ?? m.endMs);
+}
+
+/**
+ * Where to draw the spacecraft at `ms`, or null when it is not shown: before
+ * launch, and after the last waypoint unless the mission is held there. A held
+ * spacecraft (JWST, Cassini) stays at its last anchor evaluated on `ms`, so it
+ * keeps following Earth or Saturn instead of freezing where it was.
+ */
+export function missionMarkerAt(m: MissionData, curve: THREE.CatmullRomCurve3, ms: number, mode: DistanceMode, out = new THREE.Vector3()): THREE.Vector3 | null {
+  if (!missionActive(m, ms)) return null;
+  if (ms > m.endMs) return out.copy(anchorPosition(m.waypoints[m.waypoints.length - 1]!.anchor, ms, mode));
+  return missionPointAt(m, curve, ms, out);
+}
+
+/**
+ * Heliocentric paths appear at launch and then stay on the chart as a record
+ * of where the mission went, except for a held spacecraft (JWST, Cassini):
+ * its marker moves on with the planet, so the path is dropped on arrival.
+ * Earth-local paths (Apollo 11) are aimed at where the Moon was on the flight
+ * dates, so they are only drawn during the flight.
+ */
+export function missionPathVisible(m: MissionData, ms: number): boolean {
+  if (m.frame === "earth_local" || m.holdUntilMs !== undefined) return ms >= m.launchMs && ms <= m.endMs;
+  return ms >= m.launchMs;
+}
+
+/** The planet a held spacecraft sits on after its last waypoint (Cassini at Saturn), or null. Its close-up leaves the marker out. */
+export function heldAtBody(m: MissionData, ms: number): string | null {
+  if (ms <= m.endMs || !missionActive(m, ms)) return null;
+  const anchor = m.waypoints[m.waypoints.length - 1]!.anchor;
+  return "body" in anchor ? anchor.body : null;
+}
+
+/** Where the camera should go when the focused spacecraft is no longer on the chart on `ms`, or null to stay. */
+export function focusFallback(focusId: string, ms: number, missions: readonly MissionData[]): string | null {
+  if (!focusId.startsWith("mission:")) return null;
+  const m = missions.find((n) => `mission:${n.name}` === focusId);
+  if (!m || missionActive(m, ms)) return null;
+  return m.frame === "earth_local" ? "Earth" : "Sun";
+}

@@ -4,12 +4,13 @@ import { MOONS, PLANETS, SUN, type MoonData, type PlanetData } from "../data/bod
 import { MISSIONS, type MissionData } from "../data/missions";
 import type { SceneMode } from "../data/tours";
 import { orbitOutline } from "../astro/ephemeris";
-import { missionCurve, missionPointAt } from "../astro/missionpath";
+import { heldAtBody, missionCurve, missionMarkerAt, missionPathVisible } from "../astro/missionpath";
 import {
   SUN_VISUAL_RADIUS,
   type DistanceMode,
-  moonOffset,
-  moonOrbitPoint,
+  equatorRotationX,
+  moonSceneOffset,
+  moonSceneOrbitPoint,
   planetScenePosition,
   spinAngle,
   toScene,
@@ -17,7 +18,9 @@ import {
 } from "../astro/layout";
 import { J2000_MS, MS_PER_DAY } from "../astro/time";
 import { atmosphereMaterial, earthMaterial } from "./earth";
-import { SURFACES, renderGlow, renderSurface, rng } from "./procedural";
+import { proceduralFile, rng } from "./procedural";
+import { isSmallScreen, renderGlow, showFlatColour, textureUrl } from "./textures";
+import { clusterOf, placeLabels, type Bounds, type LabelRequest } from "./labels";
 
 export type FocusId = string; // "Sun", planet, moon, or "mission:<name>"
 
@@ -71,6 +74,9 @@ export class SolarScene {
   private readonly missions: MissionNode[] = [];
   private sun!: THREE.Mesh;
   private sunLabel!: HTMLElement;
+  /** Stands in for the four inner-planet labels when they would sit on top of each other. */
+  private innerLabel!: HTMLElement;
+  private readonly labelSizes = new Map<HTMLElement, { w: number; h: number }>();
   private readonly labelsRoot: HTMLElement;
   private mode: DistanceMode = "compressed";
   private ms = Date.now();
@@ -92,12 +98,18 @@ export class SolarScene {
   /** Frames actually drawn. Idle frames (nothing changed) are skipped. */
   frames = 0;
   private dirty = true;
+  /** The clock moved; drawn when `timeInterval` ms have passed since the last frame. */
+  private timeDirty = false;
+  private timeInterval = 0;
+  private lastDrawAt = -Infinity;
+  private drawnMs = NaN;
   private contextLost = false;
   private insets = { top: 0, bottom: 0 };
+  private panels: Bounds[] = [];
 
   constructor(private readonly opts: SceneOptions) {
     this.labelsRoot = opts.labels;
-    this.renderer = new THREE.WebGLRenderer({ canvas: opts.canvas, antialias: true, powerPreference: "high-performance" });
+    this.renderer = new THREE.WebGLRenderer({ canvas: opts.canvas, antialias: true });
     this.applyPixelRatio();
     this.renderer.setClearColor(0x03050a, 1);
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.01, 4000);
@@ -139,8 +151,19 @@ export class SolarScene {
 
   // ---- construction ----
 
-  private texture(name: string): THREE.Texture {
-    const tex = new THREE.TextureLoader().load(`${BASE}textures/${name}`, () => this.invalidate());
+  /** Loads a planet map (1k or 2k by screen width) or, with `procedural`, a baked map for the Sun or a moon. */
+  private texture(name: string, onError?: () => void, procedural = false): THREE.Texture {
+    const url = procedural ? `${BASE}textures/procedural/${proceduralFile(name)}` : textureUrl(name, window.screen, BASE);
+    const tex = new THREE.TextureLoader().load(
+      url,
+      () => this.invalidate(),
+      undefined,
+      () => {
+        console.warn(`Texture ${name} did not load; drawing a fallback.`);
+        onError?.();
+        this.invalidate();
+      },
+    );
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
     return tex;
@@ -192,11 +215,15 @@ export class SolarScene {
   }
 
   private buildSun(): void {
-    const tex = this.canvasTexture(renderSurface(SURFACES.Sun!, 512, 256));
-    this.sun = new THREE.Mesh(
-      new THREE.SphereGeometry(1, 64, 32),
-      new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }),
-    );
+    const mat: THREE.MeshBasicMaterial = new THREE.MeshBasicMaterial({
+      map: this.texture(SUN.name, () => {
+        mat.map = null;
+        mat.color.set(SUN.color);
+        mat.needsUpdate = true;
+      }, true),
+      toneMapped: false,
+    });
+    this.sun = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), mat);
     this.sun.scale.setScalar(SUN_VISUAL_RADIUS);
     this.scene.add(this.sun);
     const glow = new THREE.Sprite(
@@ -205,6 +232,12 @@ export class SolarScene {
     this.sun.add(glow);
     glow.scale.setScalar(7);
     this.sunLabel = this.makeLabel(SUN.name);
+    this.innerLabel = this.makeLabel("Mercury\u2013Mars");
+    // Label widths change when the web fonts arrive.
+    document.fonts?.addEventListener?.("loadingdone", () => {
+      this.labelSizes.clear();
+      this.invalidate();
+    });
   }
 
   private buildPlanets(): void {
@@ -213,24 +246,28 @@ export class SolarScene {
       const radius = visualRadius(data.radiusKm);
       const group = new THREE.Group();
       const tilt = new THREE.Group();
-      tilt.rotation.x = -(data.axialTiltDeg * Math.PI) / 180;
+      tilt.rotation.x = equatorRotationX(data.axialTiltDeg);
       group.add(tilt);
 
-      let material: THREE.Material;
-      if (data.name === "Earth") {
-        material = earthMaterial(this.texture("earth.jpg"), this.texture("earth_night.jpg"));
-      } else {
-        material = new THREE.MeshStandardMaterial({ map: this.texture(data.texture!), roughness: 1, metalness: 0 });
-      }
-      const mesh = new THREE.Mesh(sphere, material);
+      const mesh = new THREE.Mesh(sphere);
+      const flat = () => showFlatColour(mesh, data.color);
+      mesh.material =
+        data.name === "Earth"
+          ? earthMaterial(this.texture("earth.jpg", flat), this.texture("earth_night.jpg"))
+          : new THREE.MeshStandardMaterial({ map: this.texture(data.texture!, flat), roughness: 1, metalness: 0 });
       mesh.scale.setScalar(radius);
       tilt.add(mesh);
 
       if (data.name === "Earth") {
-        const clouds = new THREE.Mesh(
-          sphere,
-          new THREE.MeshStandardMaterial({ color: 0xffffff, alphaMap: this.texture("earth_clouds.jpg"), transparent: true, opacity: 0.85, depthWrite: false, roughness: 1 }),
-        );
+        const clouds = new THREE.Mesh(sphere);
+        clouds.material = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          alphaMap: this.texture("earth_clouds.jpg", () => (clouds.visible = false)),
+          transparent: true,
+          opacity: 0.85,
+          depthWrite: false,
+          roughness: 1,
+        });
         clouds.scale.setScalar(radius * 1.012);
         clouds.name = "clouds";
         tilt.add(clouds);
@@ -262,8 +299,13 @@ export class SolarScene {
       uv.setXY(i, (r - inner) / (outer - inner), 0.5);
     }
     // Unlit on purpose: the Sun is nearly edge-on to the ring plane, so a lit ring would render almost black.
-    const mat = new THREE.MeshBasicMaterial({
-      map: this.texture("saturn_ring_alpha.png"),
+    const mat: THREE.MeshBasicMaterial = new THREE.MeshBasicMaterial({
+      map: this.texture("saturn_ring_alpha.png", () => {
+        // Without the mask the ring would render as an opaque black band; a faint plain ring is closer.
+        mat.map = null;
+        mat.opacity = 0.45;
+        mat.needsUpdate = true;
+      }),
       color: 0xd6cdb8,
       transparent: true,
       side: THREE.DoubleSide,
@@ -276,18 +318,16 @@ export class SolarScene {
 
   private buildMoons(): void {
     const sphere = new THREE.SphereGeometry(1, 40, 20);
-    const radiusOf = (n: string) => PLANETS.find((p) => p.name === n)!.radiusKm;
     for (const data of MOONS) {
       const parent = this.planets.find((p) => p.data.name === data.parent)!;
-      const spec = SURFACES[data.name]!;
-      const tex = this.canvasTexture(renderSurface(spec, 512, 256));
-      const mesh = new THREE.Mesh(sphere, new THREE.MeshStandardMaterial({ map: tex, roughness: 1, metalness: 0 }));
+      const mesh = new THREE.Mesh(sphere);
+      mesh.material = new THREE.MeshStandardMaterial({ map: this.texture(data.name, () => showFlatColour(mesh, data.color), true), roughness: 1, metalness: 0 });
       const radius = Math.max(visualRadius(data.radiusKm), 0.006);
       mesh.scale.setScalar(radius);
       parent.group.add(mesh);
 
       const pts: THREE.Vector3[] = [];
-      for (let i = 0; i <= 96; i++) pts.push(new THREE.Vector3(...moonOrbitPoint(data, radiusOf(data.parent), (i / 96) * Math.PI * 2)));
+      for (let i = 0; i <= 96; i++) pts.push(new THREE.Vector3(...moonSceneOrbitPoint(data, parent.data, (i / 96) * Math.PI * 2)));
       const ring = new THREE.Line(
         new THREE.BufferGeometry().setFromPoints(pts),
         new THREE.LineBasicMaterial({ color: new THREE.Color(data.accent), transparent: true, opacity: 0.3 }),
@@ -345,14 +385,21 @@ export class SolarScene {
     this.dirty = true;
   }
 
-  /** Full resolution on desktop, at most 1.5x on narrow screens where the extra pixels cost more than they show. */
+  /** Full resolution on desktop, at most 1.5x on phones where the extra pixels cost more than they show. */
   private applyPixelRatio(): void {
-    const cap = window.innerWidth <= 720 ? 1.5 : 2;
+    const cap = isSmallScreen(window.screen) ? 1.5 : 2;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap));
   }
 
+  /** Shortest gap between frames that only the clock asks for (see timeRedrawInterval). */
+  setTimeRedrawInterval(ms: number): void {
+    this.timeInterval = ms;
+  }
+
   setTime(ms: number): void {
-    if (ms !== this.ms) this.dirty = true;
+    if (ms !== this.ms) this.timeDirty = true;
+    // A jump (bookmark, slider, Live) is drawn at once, not on the next slow tick.
+    if (!(Math.abs(ms - this.drawnMs) <= 60_000)) this.dirty = true;
     this.ms = ms;
     if (!(Math.abs(ms - this.orbitsBuiltFor) < 20 * 365.25 * 86_400_000)) this.rebuildOrbits();
     for (const p of this.planets) {
@@ -366,7 +413,7 @@ export class SolarScene {
       if (clouds) clouds.rotation.y = p.mesh.rotation.y * 1.0 + (this.spinFrozen ? 0 : ((ms / 86_400_000) % 1000) * 0.0008);
     }
     for (const m of this.moons) {
-      const [x, y, z] = moonOffset(m.data, PLANETS.find((p) => p.name === m.data.parent)!.radiusKm, ms);
+      const [x, y, z] = moonSceneOffset(m.data, m.parent.data, ms);
       m.mesh.position.set(x, y, z);
     }
     this.sun.rotation.y = this.spinFrozen ? 0 : (ms / 86_400_000) * 0.1;
@@ -377,19 +424,19 @@ export class SolarScene {
     const earth = this.planets.find((p) => p.data.name === "Earth")!;
     for (const m of this.missions) {
       if (!m.curve) continue;
-      const started = this.ms >= m.data.launchMs;
-      const p = missionPointAt(m.data, m.curve, this.ms, this.tmp2);
-      if (m.data.frame === "earth_local") {
-        m.holder.position.copy(earth.group.position);
-        m.marker.position.copy(p).add(earth.group.position);
-        m.position.copy(m.marker.position);
-        m.visible = this.showMissions && this.focusId === "Earth";
-      } else {
+      const local = m.data.frame === "earth_local";
+      if (local) m.holder.position.copy(earth.group.position);
+      const p = missionMarkerAt(m.data, m.curve, this.ms, this.mode, this.tmp2);
+      if (p) {
+        if (local) p.add(earth.group.position);
         m.marker.position.copy(p);
         m.position.copy(p);
-        m.visible = this.showMissions && (this.focusId !== "Earth" || m.data.name === "JWST") && started;
       }
-      m.line.visible = this.showMissions && (m.data.frame === "heliocentric" ? true : this.focusId === "Earth");
+      // In the Earth close-up only JWST and the Earth-local paths are relevant; a spacecraft
+      // held at a planet would sit inside it in that planet's close-up.
+      const inView = (local ? this.focusId === "Earth" : this.focusId !== "Earth" || m.data.name === "JWST") && heldAtBody(m.data, this.ms) !== this.focusId;
+      m.visible = this.showMissions && inView && p !== null;
+      m.line.visible = this.showMissions && missionPathVisible(m.data, this.ms) && (!local || this.focusId === "Earth");
     }
   }
 
@@ -577,6 +624,12 @@ export class SolarScene {
     this.applyInsets();
   }
 
+  /** Panels that sit over the view; labels are kept out from under them. */
+  setPanels(panels: Bounds[]): void {
+    this.panels = panels;
+    this.invalidate();
+  }
+
   private applyInsets(): void {
     const w = Math.max(1, this.opts.canvas.clientWidth);
     const h = Math.max(1, this.opts.canvas.clientHeight);
@@ -622,8 +675,13 @@ export class SolarScene {
     }
     if (this.transitioning || this.goalDistance !== null || this.goalDir !== null) this.dirty = true;
     this.controls.update();
-    if (this.contextLost || !this.dirty) return;
+    const now = performance.now();
+    const timeDue = this.timeDirty && now - this.lastDrawAt >= this.timeInterval;
+    if (this.contextLost || !(this.dirty || timeDue)) return;
     this.dirty = false;
+    this.timeDirty = false;
+    this.lastDrawAt = now;
+    this.drawnMs = this.ms;
     const dist = this.camera.position.distanceTo(this.controls.target);
     this.camera.near = Math.max(0.0008, Math.min(0.5, dist * 0.02, this.focusRadius * 0.4));
     this.camera.far = 4000;
@@ -644,39 +702,86 @@ export class SolarScene {
     this.updateLabels();
   }
 
+  private labelSize(el: HTMLElement): { w: number; h: number } {
+    let size = this.labelSizes.get(el);
+    if (!size) {
+      el.style.display = "block";
+      size = { w: el.offsetWidth, h: el.offsetHeight };
+      if (size.w > 0) this.labelSizes.set(el, size);
+    }
+    return size;
+  }
+
   private updateLabels(): void {
-    const rect = this.opts.canvas.getBoundingClientRect();
-    const place = (el: HTMLElement, world: THREE.Vector3, show: boolean, offsetPx: number) => {
-      if (!show || !this.showLabels) {
-        el.style.display = "none";
-        return;
-      }
+    const all = [this.sunLabel, this.innerLabel, ...this.planets.map((p) => p.label), ...this.moons.map((m) => m.label), ...this.missions.map((m) => m.label)];
+    if (!this.showLabels) {
+      for (const el of all) el.style.display = "none";
+      return;
+    }
+    const w = this.opts.canvas.clientWidth;
+    const h = this.opts.canvas.clientHeight;
+    const screen = (world: THREE.Vector3): { x: number; y: number } | null => {
       const p = this.tmp.copy(world).project(this.camera);
-      if (p.z > 1 || Math.abs(p.x) > 1.05 || Math.abs(p.y) > 1.05) {
+      if (p.z > 1 || Math.abs(p.x) > 1.05 || Math.abs(p.y) > 1.05) return null;
+      return { x: ((p.x + 1) / 2) * w, y: ((1 - p.y) / 2) * h };
+    };
+    const requests: LabelRequest[] = [];
+    const idOf = new Map<HTMLElement, string>();
+    const ask = (id: string, el: HTMLElement, at: { x: number; y: number } | null, offset: number, priority: number) => {
+      if (!at) return;
+      const { w: lw, h: lh } = this.labelSize(el);
+      idOf.set(el, id);
+      requests.push({ id, x: at.x, y: at.y, offset, w: lw, h: lh, priority: this.focusId === id ? 0 : priority });
+    };
+
+    const origin = new THREE.Vector3();
+    ask("Sun", this.sunLabel, screen(origin), Math.min(this.screenRadius(SUN_VISUAL_RADIUS, origin), 400), 1);
+
+    // From far away Mercury to Mars crowd around the Sun; name them once.
+    const inner = this.planets.slice(0, 4);
+    const innerPts = inner.map((p) => screen(p.group.position));
+    const focusInner = inner.some((p) => p.data.name === this.focusId);
+    const cluster = !focusInner && innerPts.every((p) => p !== null) ? clusterOf(innerPts as { x: number; y: number }[], 90) : null;
+    if (cluster) ask("inner", this.innerLabel, cluster, cluster.radius, 2);
+    this.planets.forEach((p, i) => {
+      if (cluster && i < 4) return;
+      ask(p.data.name, p.label, screen(p.group.position), Math.min(this.screenRadius(p.radius, p.group.position), 400), 2 + i / 100);
+    });
+
+    // A moon or spacecraft passing behind a planet is hidden by its disc; so is its name.
+    const behindPlanet = (world: THREE.Vector3, at: { x: number; y: number } | null): boolean => {
+      if (!at) return false;
+      const d = this.camera.position.distanceTo(world);
+      return this.planets.some((p) => {
+        if (this.camera.position.distanceTo(p.group.position) >= d) return false;
+        const c = screen(p.group.position);
+        return c !== null && Math.hypot(at.x - c.x, at.y - c.y) < this.screenRadius(p.radius, p.group.position);
+      });
+    };
+    for (const m of this.moons) {
+      const near = this.focusId === m.data.name || this.focusId === m.parent.data.name || this.camera.position.distanceTo(m.parent.group.position) < m.parent.radius * 14;
+      if (!near || !m.mesh.visible) continue;
+      const world = m.mesh.getWorldPosition(new THREE.Vector3());
+      const at = screen(world);
+      if (!behindPlanet(world, at)) ask(m.data.name, m.label, at, this.screenRadius(m.radius, world), 3);
+    }
+    for (const ms of this.missions) {
+      if (!ms.visible) continue;
+      const at = screen(ms.position);
+      if (!behindPlanet(ms.position, at)) ask(`mission:${ms.data.name}`, ms.label, at, 4, 4);
+    }
+
+    const placed = placeLabels(requests, { left: 4, top: this.insets.top, right: w - 4, bottom: h - this.insets.bottom }, this.panels);
+    for (const el of all) {
+      const id = idOf.get(el);
+      const p = id === undefined ? null : placed.get(id);
+      if (!p) {
         el.style.display = "none";
-        return;
+        continue;
       }
       el.style.display = "block";
-      const x = ((p.x + 1) / 2) * rect.width;
-      const y = ((1 - p.y) / 2) * rect.height;
-      el.style.transform = `translate(${x + offsetPx}px, ${y}px) translateY(-50%)`;
-    };
-    place(this.sunLabel, new THREE.Vector3(), true, 14);
-    for (const p of this.planets) {
-      // Labels sit to the right of the body by about its on-screen radius plus a gap.
-      const px = this.screenRadius(p.radius, p.group.position);
-      place(p.label, p.group.position, true, Math.min(px, 400) + 8);
-    }
-    for (const m of this.moons) {
-      const show = this.focusId === m.data.name || this.focusId === m.parent.data.name || this.camera.position.distanceTo(m.parent.group.position) < m.parent.radius * 14;
-      const world = m.mesh.getWorldPosition(new THREE.Vector3());
-      place(m.label, world, show && m.mesh.visible, this.screenRadius(m.radius, world) + 6);
-    }
-    const camDist = this.camera.position.distanceTo(this.controls.target);
-    for (const ms of this.missions) {
-      const active = this.ms >= ms.data.launchMs && this.ms <= ms.data.endMs;
-      const focused = this.focusId === `mission:${ms.data.name}`;
-      place(ms.label, ms.position, ms.visible && (active || focused || camDist < 4), 10);
+      el.dataset.side = p.side;
+      el.style.transform = `translate(${Math.round(p.left)}px, ${Math.round(p.top)}px)`;
     }
   }
 

@@ -167,3 +167,104 @@ test("tabs move with arrow keys and point at their panels", async ({ page }) => 
   await expect(page.locator("#tab-time")).toHaveAttribute("aria-selected", "true");
   await expect(page.locator("#tab-view")).toHaveAttribute("tabindex", "-1");
 });
+
+test("the scale-story step presses True distances, and stopping the tour releases it", async ({ page }) => {
+  await ready(page);
+  await page.locator("#tours button", { hasText: "Grand Tour" }).click();
+  for (let i = 0; i < 6; i++) await page.locator("#tour-next").click();
+  await expect(page.locator("#tour-title")).toContainText("Scale Story");
+  expect(await page.evaluate(() => window.__gravity!.mode())).toBe("true");
+  await expect(page.locator("#t-true")).toHaveAttribute("aria-pressed", "true");
+  await page.locator("#tour-stop").click();
+  expect(await page.evaluate(() => window.__gravity!.mode())).toBe("compressed");
+  await expect(page.locator("#t-true")).toHaveAttribute("aria-pressed", "false");
+});
+
+test("dragging the view pauses a running tour until Next", async ({ page }) => {
+  await ready(page);
+  await page.locator("#tours button", { hasText: "Grand Tour" }).click();
+  const title = await page.locator("#tour-title").textContent();
+  const box = (await page.locator("#view").boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 120, box.y + box.height / 3, { steps: 6 });
+  await page.mouse.up();
+  await expect(page.locator("#tour-state")).toBeVisible();
+  await page.waitForTimeout(6000); // the first step lasts 5 s
+  await expect(page.locator("#tour-title")).toHaveText(title!);
+  await page.locator("#tour-next").click();
+  await expect(page.locator("#tour-state")).toBeHidden();
+  await expect(page.locator("#tour-title")).not.toHaveText(title!);
+});
+
+test("draws about twice a second in live mode while nothing else moves", async ({ page }) => {
+  await ready(page);
+  await page.waitForTimeout(1500); // let the opening camera move settle
+  const f0 = await page.evaluate(() => window.__gravity!.frames());
+  await page.waitForTimeout(3000);
+  const drawn = (await page.evaluate(() => window.__gravity!.frames())) - f0;
+  expect(drawn).toBeGreaterThanOrEqual(4);
+  expect(drawn).toBeLessThanOrEqual(8);
+});
+
+test("the timeline speaks the date and an out-of-range date is refused, not clamped", async ({ page }) => {
+  await ready(page);
+  await expect(page.locator("#timeline")).toHaveAttribute("aria-valuetext", /^\d{4}-\d{2}-\d{2} UTC$/);
+  const before = await page.evaluate(() => window.__gravity!.ms());
+  await page.locator("#date").fill("1959-06-01");
+  await page.locator("#date").dispatchEvent("change");
+  expect(await page.evaluate(() => (document.getElementById("date") as HTMLInputElement).validationMessage)).toContain("1960-01-01");
+  expect(Math.abs((await page.evaluate(() => window.__gravity!.ms())) - before)).toBeLessThan(60_000);
+});
+
+test("? opens the keyboard legend", async ({ page }) => {
+  await ready(page);
+  await page.locator("#view").focus();
+  await page.keyboard.press("?");
+  await expect(page.locator("#keys")).toBeVisible();
+  await expect(page.locator("#keys")).toContainText("Mercury to Neptune");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#keys")).toBeHidden();
+});
+
+test("a tour step that changes the focus announces the step, not the body", async ({ page }) => {
+  await ready(page);
+  await page.locator("#tours button", { hasText: "Grand Tour" }).click();
+  await page.locator("#tour-next").click();
+  await page.locator("#tour-next").click();
+  await expect(page.locator("#tour-title")).toContainText("Earth System");
+  await expect(page.locator("#announce")).toHaveText("Grand Tour, 3 of 7: Earth System");
+});
+
+test("Escape that closes the legend leaves a running tour alone", async ({ page }) => {
+  await ready(page);
+  await page.locator("#tours button", { hasText: "Grand Tour" }).click();
+  await expect(page.locator("#tourbar")).toBeVisible();
+  await page.locator("#view").focus();
+  await page.keyboard.press("?");
+  await expect(page.locator("#keys")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#keys")).toBeHidden();
+  await expect(page.locator("#tourbar")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#tourbar")).toBeHidden();
+});
+
+test("the camera leaves a spacecraft when time runs past its last waypoint", async ({ page }) => {
+  await ready(page);
+  await page.locator("#missions button", { hasText: "Voyager" }).click();
+  expect(await page.evaluate(() => window.__gravity!.focus())).toBe("mission:Voyager 1");
+  await page.locator("#date").fill("1990-06-01");
+  await page.locator("#date").dispatchEvent("change");
+  await expect.poll(() => page.evaluate(() => window.__gravity!.focus())).toBe("Sun");
+  await expect(page.locator("#info")).not.toContainText("Voyager");
+});
+
+test("a phone in landscape keeps the plate clear of the controls", async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await ready(page);
+  const info = (await page.locator("#info").boundingBox())!;
+  const dock = (await page.locator("#dock").boundingBox())!;
+  expect(info.y + info.height).toBeLessThanOrEqual(dock.y);
+  expect(dock.height).toBeLessThan(390 / 2);
+});

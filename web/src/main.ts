@@ -1,13 +1,14 @@
 import "./style.css";
 import { Vector3 } from "three";
-import { MISSIONS } from "./data/missions";
+import { MISSIONS, missionJumpMs } from "./data/missions";
 import { BOOKMARKS, TOURS, type Tour, type TourStep } from "./data/tours";
 import { MOONS, PLANETS } from "./data/bodies";
 import { moonsOf } from "./astro/layout";
-import { TIMELINE_END_MS, TIMELINE_START_MS } from "./astro/time";
-import { Clock, SPEEDS, dateInputValue, formatUtc } from "./clock";
+import { focusFallback } from "./astro/missionpath";
+import { TIMELINE_END_MS, TIMELINE_START_MS, clampToTimeline } from "./astro/time";
+import { Clock, SPEEDS, dateInputValue, formatUtc, parseDateInput } from "./clock";
 import { SolarScene } from "./render/scene";
-import { motionPreference, shouldFreezeSpin } from "./motion";
+import { motionPreference, shouldFreezeSpin, timeRedrawInterval } from "./motion";
 import { TourRunner } from "./tour";
 import { describe } from "./ui/info";
 
@@ -75,25 +76,41 @@ function start(): void {
 
   const clock = new Clock();
   let userTrue = false;
+  /** Any camera, focus or clock change by the user pauses a running tour, so the tour does not yank the view back. */
+  function takeOver(): void {
+    tours.pause();
+  }
 
   // ---- dock layout ----
   const dock = $("dock");
-  const phone = window.matchMedia("(max-width: 720px)");
+  // Portrait phones stack the plate and the body strip above the controls; see style.css.
+  const phone = window.matchMedia("(max-width: 720px) and (min-height: 501px)");
   const syncDock = () => {
     document.documentElement.style.setProperty("--dock-h", `${dock.offsetHeight}px`);
+    document.documentElement.style.setProperty("--strip-h", `${$("bodies").offsetHeight}px`);
     // On phones the info card and body strip also sit over the lower part of the view.
     const vh = window.innerHeight;
     let covered = vh - dock.getBoundingClientRect().top;
     if (phone.matches) {
       for (const id of ["bodies", "info"]) {
         const el = $(id);
-        if (el.offsetParent !== null) covered = Math.max(covered, vh - el.getBoundingClientRect().top);
+        if (el.getClientRects().length > 0) covered = Math.max(covered, vh - el.getBoundingClientRect().top);
       }
     }
     scene.setInsets($("topbar").offsetHeight, Math.round(covered));
+    const panels = [];
+    for (const id of ["info", "bodies"]) {
+      const el = $(id);
+      if (el.getClientRects().length === 0) continue;
+      const r = el.getBoundingClientRect();
+      // The plate's scrim fades out to the right of it; keep labels clear of the fade too.
+      panels.push({ left: r.left, top: r.top, right: r.right + (id === "info" ? 32 : 0), bottom: r.bottom });
+    }
+    scene.setPanels(panels);
   };
   new ResizeObserver(syncDock).observe(dock);
   new ResizeObserver(syncDock).observe($("info"));
+  new ResizeObserver(syncDock).observe($("bodies"));
   window.addEventListener("resize", syncDock);
   syncDock();
 
@@ -123,6 +140,7 @@ function start(): void {
   // ---- bodies list ----
   const nav = $("bodies");
   const focusBody = (id: string) => {
+    takeOver();
     scene.focus(id);
     renderBodies();
     renderInfo();
@@ -200,6 +218,7 @@ function start(): void {
     b.textContent = s.label;
     b.dataset.index = String(i);
     b.addEventListener("click", () => {
+      takeOver();
       clock.setSpeed(i);
       syncTime(true);
     });
@@ -223,50 +242,105 @@ function start(): void {
     syncTime(true);
   };
   jump.addEventListener("change", () => {
+    takeOver();
     jumpTo(jump.value);
     jump.value = "";
   });
   $("live").addEventListener("click", () => {
+    takeOver();
     clock.goLive();
     syncTime(true);
   });
   $("play").addEventListener("click", () => {
+    takeOver();
     clock.togglePlay();
     syncTime(true);
   });
   $("reverse").addEventListener("click", () => {
+    takeOver();
     clock.toggleReverse();
     syncTime(true);
   });
   const slider = $<HTMLInputElement>("timeline");
   let scrubbing = false;
   slider.addEventListener("input", () => {
+    takeOver();
     scrubbing = true;
     clock.setTime(TIMELINE_START_MS + (Number(slider.value) / 10000) * (TIMELINE_END_MS - TIMELINE_START_MS));
     clock.playing = false;
     syncTime(false);
+    slider.setAttribute("aria-valuetext", `${dateInputValue(clock.ms)} UTC`);
   });
   slider.addEventListener("change", () => {
     scrubbing = false;
   });
+  // Decade ticks under the timeline, a labelled one every 50 years, and a mark at today.
+  {
+    const ticks = $("ticks");
+    const span = TIMELINE_END_MS - TIMELINE_START_MS;
+    const at = (ms: number) => `${(((ms - TIMELINE_START_MS) / span) * 100).toFixed(3)}%`;
+    const first = new Date(TIMELINE_START_MS).getUTCFullYear();
+    const last = new Date(TIMELINE_END_MS).getUTCFullYear();
+    for (let y = first; y <= last; y += 10) {
+      const t = document.createElement("span");
+      t.style.left = at(Date.UTC(y, 0, 1));
+      if (y === first || y % 50 === 0) {
+        t.className = "major";
+        t.dataset.year = String(y);
+      }
+      ticks.appendChild(t);
+    }
+    const now = document.createElement("span");
+    now.className = "now";
+    now.style.left = at(clampToTimeline(Date.now()));
+    ticks.appendChild(now);
+  }
   const dateInput = $<HTMLInputElement>("date");
+  // Chrome fires change after every segment, so typing 2026 passes through the years 0002, 0020 and 0202.
+  // Show the message once typing pauses, or on Enter, instead of flashing it on each digit.
+  let reportTimer = 0;
+  const reportDate = () => {
+    clearTimeout(reportTimer);
+    if (document.activeElement === dateInput && dateInput.validity.customError) dateInput.reportValidity();
+  };
+  dateInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") reportDate();
+  });
   dateInput.addEventListener("change", () => {
-    const t = Date.parse(`${dateInput.value}T00:00:00Z`);
-    if (!Number.isNaN(t)) {
-      clock.setTime(t);
+    clearTimeout(reportTimer);
+    const r = parseDateInput(dateInput.value);
+    if (r && "error" in r) {
+      dateInput.setCustomValidity(r.error);
+      reportTimer = window.setTimeout(reportDate, 1200);
+      return;
+    }
+    dateInput.setCustomValidity("");
+    if (r) {
+      takeOver();
+      clock.setTime(r.ms);
       clock.playing = false;
       syncTime(true);
     }
   });
+  // A rejected date stays in the field while it has focus; put the shown date back when the user leaves it.
+  dateInput.addEventListener("blur", () => {
+    clearTimeout(reportTimer);
+    if (!dateInput.validity.customError) return;
+    dateInput.setCustomValidity("");
+    dateInput.value = dateInputValue(clock.ms);
+  });
 
-  const clockEl = $("clock");
+  const clockMin = $("clock-min");
+  const clockSec = $("clock-sec");
   const modeEl = $("clock-mode");
   const playBtn = $("play");
   const playIcon = $("play-icon");
   const PAUSE = "M7 5h4v14H7zM13 5h4v14h-4z";
   const PLAY = "M8 5v14l11-7z";
   function syncTime(full: boolean): void {
-    clockEl.textContent = `${formatUtc(clock.ms)} UTC`;
+    const stamp = formatUtc(clock.ms);
+    setText(clockMin, stamp.slice(0, 16));
+    setText(clockSec, stamp.slice(16));
     const state = clock.live ? "Live" : !clock.playing ? "Paused" : `${clock.reverse ? "Reverse " : ""}${SPEEDS[clock.speedIndex]!.label}`;
     if (modeEl.textContent !== state) modeEl.textContent = state;
     modeEl.classList.toggle("live", clock.live);
@@ -278,8 +352,11 @@ function start(): void {
       playIcon.firstElementChild!.setAttribute("d", showPlay ? PLAY : PAUSE);
       speeds.querySelectorAll("button").forEach((b, i) => b.setAttribute("aria-pressed", String(i === clock.speedIndex && clock.playing)));
       if (document.activeElement !== dateInput) dateInput.value = dateInputValue(clock.ms);
+      const spoken = `${dateInputValue(clock.ms)} UTC`;
+      if (slider.getAttribute("aria-valuetext") !== spoken) slider.setAttribute("aria-valuetext", spoken);
     }
-    if (!scrubbing) slider.value = String(Math.round(clock.fraction * 10000));
+    const pos = String(Math.round(clock.fraction * 10000));
+    if (!scrubbing && slider.value !== pos) slider.value = pos;
   }
 
   // ---- view controls ----
@@ -294,12 +371,23 @@ function start(): void {
   toggle("t-orbits", (v) => scene.setVisibility({ orbits: v }));
   toggle("t-labels", (v) => scene.setVisibility({ labels: v }));
   toggle("t-missions", (v) => scene.setVisibility({ missions: v }));
+  /** The True distances toggle always shows the mode on screen, including the one a tour step chose. */
+  const showDistanceMode = (mode: "true" | "compressed") => {
+    scene.setDistanceMode(mode);
+    $("t-true").setAttribute("aria-pressed", String(mode === "true"));
+  };
   toggle("t-true", (v) => {
+    takeOver();
     userTrue = v;
-    scene.setDistanceMode(v ? "true" : "compressed");
+    showDistanceMode(v ? "true" : "compressed");
   });
-  $("zoom-in").addEventListener("click", () => scene.zoomBy(0.6));
-  $("zoom-out").addEventListener("click", () => scene.zoomBy(1.6));
+  const zoom = (factor: number) => {
+    takeOver();
+    scene.zoomBy(factor);
+  };
+  scene.controls.addEventListener("start", takeOver);
+  $("zoom-in").addEventListener("click", () => zoom(0.6));
+  $("zoom-out").addEventListener("click", () => zoom(1.6));
   $("overview").addEventListener("click", () => {
     if (tours.active) tours.stop();
     scene.focus("Sun", { direction: new Vector3(0, 0.55, 0.83) });
@@ -317,9 +405,10 @@ function start(): void {
     dot.className = "dot";
     dot.style.background = m.color;
     b.append(dot, document.createTextNode(m.label));
-    b.title = `${m.name}: jump to the middle of the path`;
+    const at = missionJumpMs(m);
+    b.title = `${m.name}: jump to ${dateInputValue(at)}, during the flight`;
     b.addEventListener("click", () => {
-      clock.setTime(m.launchMs + (m.endMs - m.launchMs) * 0.4);
+      clock.setTime(at);
       clock.playing = false;
       syncTime(true);
       scene.setTime(clock.ms);
@@ -331,6 +420,7 @@ function start(): void {
 
   // ---- tours ----
   const tourbar = $("tourbar");
+  const tourBox = $("tours");
   const applyStep = (step: TourStep) => {
     if (step.jump) {
       const bm = BOOKMARKS.find((b) => b.id === step.jump)!;
@@ -343,24 +433,37 @@ function start(): void {
       syncTime(true);
       scene.setTime(clock.ms);
     }
-    scene.setDistanceMode(step.scaleStory ? "true" : userTrue ? "true" : "compressed");
+    showDistanceMode(step.scaleStory || userTrue ? "true" : "compressed");
     if (step.focusBody) scene.focus(step.focusBody);
     else scene.focus("Sun", { distance: scene.sceneModeDistance(step.scene), direction: new Vector3(0, step.scene === "full_system" ? 0.55 : 0.4, 0.83) });
     renderBodies();
     renderInfo();
   };
+  const tourState = $("tour-state");
+  const markTour = (id: string | null) => {
+    for (const b of tourBox.querySelectorAll<HTMLButtonElement>("button")) b.setAttribute("aria-pressed", String(b.dataset.id === id));
+  };
   const tours = new TourRunner({
     enter: (step, tour: Tour, index) => {
       document.body.classList.add("touring");
       tourbar.hidden = false;
-      $("tour-title").textContent = `${tour.label}, ${index + 1} of ${tour.steps.length}: ${step.title}`;
+      tourState.hidden = true;
+      const title = `${tour.label}, ${index + 1} of ${tour.steps.length}: ${step.title}`;
+      $("tour-title").textContent = title;
       $("tour-caption").textContent = step.caption;
+      markTour(tour.id);
       applyStep(step);
+      // After applyStep: a step that changes the focus would otherwise replace this with the body's name.
+      announce.textContent = title;
     },
     exit: () => {
       document.body.classList.remove("touring");
       tourbar.hidden = true;
-      scene.setDistanceMode(userTrue ? "true" : "compressed");
+      markTour(null);
+      showDistanceMode(userTrue ? "true" : "compressed");
+    },
+    paused: () => {
+      tourState.hidden = false;
     },
   });
   const motion = motionPreference();
@@ -371,10 +474,11 @@ function start(): void {
   };
   applyMotion(motion.reduced);
   motion.onChange(applyMotion);
-  const tourBox = $("tours");
   for (const t of TOURS) {
     const b = document.createElement("button");
     b.type = "button";
+    b.dataset.id = t.id;
+    b.setAttribute("aria-pressed", "false");
     b.textContent = t.label;
     b.title = t.description;
     b.addEventListener("click", () => tours.start(t));
@@ -386,20 +490,32 @@ function start(): void {
 
   // ---- keyboard ----
   const credits = $<HTMLDialogElement>("credits");
+  const keys = $("keys");
+  // Older Safari and Firefox have no Popover API; the legend and its button are hidden there by CSS.
+  const hasPopover = typeof keys.togglePopover === "function";
+  // beforetoggle fires synchronously, so the flag is set before any later key. On close it stays
+  // set until the next task: Escape that closes the legend must not also stop a running tour.
+  let legendOpen = false;
+  keys.addEventListener("beforetoggle", (e) => {
+    if ((e as ToggleEvent).newState === "open") legendOpen = true;
+    else setTimeout(() => { legendOpen = false; }, 0);
+  });
   window.addEventListener("keydown", (e) => {
     if (credits.open) return; // the dialog owns the keyboard, including Escape
     const tag = (e.target as HTMLElement).tagName;
     if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === "+" || e.key === "=") scene.zoomBy(0.6);
-    else if (e.key === "-" || e.key === "_") scene.zoomBy(1.6);
+    if (e.key === "+" || e.key === "=") zoom(0.6);
+    else if (e.key === "-" || e.key === "_") zoom(1.6);
     else if (e.key === "0") $("overview").click();
     else if (e.key >= "1" && e.key <= "8") focusBody(PLANETS[Number(e.key) - 1]!.name);
     else if (e.key === "s" || e.key === "S") focusBody("Sun");
+    else if (e.key === "?" && hasPopover) keys.togglePopover();
     else if (e.key === " " && tag !== "BUTTON") {
       e.preventDefault();
+      takeOver();
       clock.togglePlay();
       syncTime(true);
-    } else if (e.key === "Escape" && tours.active) tours.stop();
+    } else if (e.key === "Escape" && tours.active && !legendOpen) tours.stop();
   });
 
   // ---- loop ----
@@ -413,7 +529,14 @@ function start(): void {
     clock.tick(dt);
     tours.update(dt);
     scene.setSpinFrozen(shouldFreezeSpin(motion.reduced, clock));
+    scene.setTimeRedrawInterval(timeRedrawInterval(clock));
     scene.setTime(clock.ms);
+    const fallback = focusFallback(scene.getFocus(), clock.ms, MISSIONS);
+    if (fallback) {
+      scene.focus(fallback);
+      renderBodies();
+      renderInfo();
+    }
     scene.update(dt);
     syncTime(false);
     if (tours.active) $("tour-bar").style.width = `${(tours.progress * 100).toFixed(1)}%`;

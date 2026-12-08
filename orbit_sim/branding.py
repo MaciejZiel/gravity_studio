@@ -25,32 +25,23 @@ def draw_launch_splash(surface: pygame.Surface, elapsed_time: float, ui_scale: f
     if elapsed_time >= 2.8:
         return
 
-    progress = min(1.0, elapsed_time / 2.4)
     fade = 1.0 - min(1.0, max(0.0, (elapsed_time - 1.8) / 1.0))
     assets = _splash_assets(surface.get_size(), ui_scale)
     overlay = pygame.Surface(surface.get_size(), pygame.SRCALPHA)
     overlay.fill((4, 6, 12, int(228 * fade)))
     overlay.blit(assets["title"], assets["title_rect"])
     overlay.blit(assets["subtitle"], assets["subtitle_rect"])
-    overlay.blit(assets["meta"], assets["meta_rect"])
 
     emblem = assets["emblem"].copy()
     emblem_center = Vector2(emblem.get_width() / 2, emblem.get_height() / 2)
     for index, orbit_rect in enumerate(assets["orbit_rects"]):
         wobble = sin(elapsed_time * 0.7 + index) * 0.02
         pygame.draw.ellipse(emblem, (180, 192, 214, int((42 - index * 8) * fade)), orbit_rect, max(1, int((2 + index) * ui_scale)))
-        angle = tau * (progress * 0.22 + 0.12 * index + wobble)
+        angle = tau * (min(1.0, elapsed_time / 2.4) * 0.22 + 0.12 * index + wobble)
         point = emblem_center + Vector2(orbit_rect.width * 0.36 * sin(angle), orbit_rect.height * 0.43 * sin(angle + 1.2))
         pygame.draw.circle(emblem, (226, 232, 240, int(176 * fade)), (int(point.x), int(point.y)), max(2, int(4 * ui_scale)))
 
     overlay.blit(emblem, assets["emblem_rect"])
-
-    track_rect = assets["track_rect"].copy()
-    pygame.draw.rect(overlay, (26, 32, 46, int(220 * fade)), track_rect, border_radius=track_rect.height // 2)
-    filled_rect = track_rect.copy()
-    filled_rect.width = max(6, int(track_rect.width * progress))
-    pygame.draw.rect(overlay, (124, 144, 184, int(240 * fade)), filled_rect, border_radius=track_rect.height // 2)
-
     surface.blit(overlay, (0, 0))
 
 
@@ -69,10 +60,8 @@ def _splash_assets(surface_size: tuple[int, int], ui_scale: float) -> dict[str, 
 
     title_font = pygame.font.SysFont("segoeui", max(30, int(42 * ui_scale)), bold=True)
     subtitle_font = pygame.font.SysFont("segoeui", max(14, int(16 * ui_scale)))
-    meta_font = pygame.font.SysFont("segoeui", max(11, int(12 * ui_scale)))
     title = title_font.render("GRAVITY STUDIO", True, (236, 240, 246))
     subtitle = subtitle_font.render("Solar System Explorer", True, (144, 154, 174))
-    meta = meta_font.render("Preparing orbital layers, atmospheric shading and live ephemeris.", True, (110, 120, 140))
 
     orbit_rects = []
     for index in range(3):
@@ -80,8 +69,6 @@ def _splash_assets(surface_size: tuple[int, int], ui_scale: float) -> dict[str, 
         orbit_rect.center = (int(emblem_center.x), int(emblem_center.y))
         orbit_rects.append(orbit_rect)
 
-    track_rect = pygame.Rect(0, 0, int(320 * ui_scale), int(8 * ui_scale))
-    track_rect.center = (int(center.x), int(center.y + 166 * ui_scale))
     assets = {
         "emblem": emblem,
         "emblem_rect": emblem.get_rect(center=(int(center.x), int(center.y - 48 * ui_scale))),
@@ -90,9 +77,6 @@ def _splash_assets(surface_size: tuple[int, int], ui_scale: float) -> dict[str, 
         "title_rect": title.get_rect(center=(int(center.x), int(center.y + 74 * ui_scale))),
         "subtitle": subtitle,
         "subtitle_rect": subtitle.get_rect(center=(int(center.x), int(center.y + 106 * ui_scale))),
-        "meta": meta,
-        "meta_rect": meta.get_rect(center=(int(center.x), int(center.y + 130 * ui_scale))),
-        "track_rect": track_rect,
     }
     _SPLASH_CACHE[cache_key] = assets
     if len(_SPLASH_CACHE) > 8:

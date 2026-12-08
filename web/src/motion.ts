@@ -24,3 +24,13 @@ export function motionPreference(win: Pick<Window, "matchMedia"> = window): Moti
 export function shouldFreezeSpin(reduced: boolean, clock: { live: boolean; playing: boolean; rate: number }): boolean {
   return reduced && !clock.live && clock.playing && clock.rate > 1;
 }
+
+/**
+ * Shortest gap in milliseconds between frames that only the clock asked for.
+ * In live mode and up to 1 min/s nothing moves by a visible amount between
+ * frames (Earth turns 0.25 degrees a second at 1 min/s), so two frames a
+ * second are enough; camera moves and other input still draw at once.
+ */
+export function timeRedrawInterval(clock: { live: boolean; playing: boolean; rate: number }): number {
+  return clock.live || (clock.playing && clock.rate <= 60) ? 500 : 0;
+}
