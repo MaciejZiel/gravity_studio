@@ -493,10 +493,12 @@ function start(): void {
   const keys = $("keys");
   // Older Safari and Firefox have no Popover API; the legend and its button are hidden there by CSS.
   const hasPopover = typeof keys.togglePopover === "function";
-  // The toggle event arrives after keydown, so Escape that closes the legend still sees it open here.
+  // beforetoggle fires synchronously, so the flag is set before any later key. On close it stays
+  // set until the next task: Escape that closes the legend must not also stop a running tour.
   let legendOpen = false;
-  keys.addEventListener("toggle", (e) => {
-    legendOpen = (e as ToggleEvent).newState === "open";
+  keys.addEventListener("beforetoggle", (e) => {
+    if ((e as ToggleEvent).newState === "open") legendOpen = true;
+    else setTimeout(() => { legendOpen = false; }, 0);
   });
   window.addEventListener("keydown", (e) => {
     if (credits.open) return; // the dialog owns the keyboard, including Escape
