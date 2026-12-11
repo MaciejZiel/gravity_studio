@@ -1,5 +1,7 @@
 # Gravity Studio
 
+[![CI](https://github.com/MaciejZiel/gravity_studio/actions/workflows/ci.yml/badge.svg)](https://github.com/MaciejZiel/gravity_studio/actions/workflows/ci.yml) [![License](https://img.shields.io/github/license/MaciejZiel/gravity_studio)](LICENSE) [![Live site](https://img.shields.io/badge/live-gravity.maciejzielinski.dev-blue)](https://gravity.maciejzielinski.dev)
+
 Where are the planets today, or on the day Voyager 1 launched? Gravity Studio answers that for any date from 1960 to 2165. It runs in the browser at [gravity.maciejzielinski.dev](https://gravity.maciejzielinski.dev). Planet positions come from JPL's approximate orbital elements, and the view is drawn with Three.js in the style of a printed star atlas.
 
 ![The Solar System running at 10 days per second: planets move along their orbits while the clock and timeline advance](docs/web-timelapse.gif)
