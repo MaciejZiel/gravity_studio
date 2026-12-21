@@ -19,6 +19,7 @@
     <link rel="canonical" href="https://gravity.maciejzielinski.dev/" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preload" href="/fonts/newsreader-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Gravity Studio", "url": "https://gravity.maciejzielinski.dev/", "description": "Where the planets are on any date from 1960 to 2165, computed from JPL orbital elements and drawn in the browser.", "applicationCategory": "EducationalApplication", "operatingSystem": "Any (web browser)", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}, "sameAs": "https://github.com/MaciejZiel/gravity_studio", "author": {"@type": "Person", "name": "Maciej Zieliński", "url": "https://maciejzielinski.dev/"}}</script>
   </head>
   <body>
     <canvas id="view" tabindex="0" aria-label="Solar System. Drag to rotate, scroll or pinch to zoom."></canvas>
@@ -162,6 +163,7 @@
         <p>Planet textures (Mercury to Neptune, Earth night lights and clouds, Saturn rings) come from <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noreferrer noopener">Solar System Scope</a> and are licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer noopener">CC BY 4.0</a>. Large screens get the unmodified 2k maps; phones and other screens whose short side is under 720 px get copies scaled down to 1k.</p>
         <p>Planet positions use the approximate Keplerian elements of E. M. Standish and J. G. Williams, published by the <a href="https://ssd.jpl.nasa.gov/planets/approx_pos.html" target="_blank" rel="noreferrer noopener">JPL Solar System Dynamics group</a>.</p>
         <p>The Sun and moon surfaces are generated from noise by a script in the repository. 3D rendering by <a href="https://threejs.org/" target="_blank" rel="noreferrer noopener">three.js</a> (MIT).</p>
+        <p>Made by <a href="https://maciejzielinski.dev/" target="_blank" rel="noopener">Maciej Zieliński</a>. Source on <a href="https://github.com/MaciejZiel/gravity_studio" target="_blank" rel="noreferrer noopener">GitHub</a>.</p>
         <p class="muted">Moons other than Earth's Moon use circular orbits with arbitrary starting phases. Mission paths are simplified curves through waypoints placed at the real positions of the bodies they met.</p>
         <button class="ghost" value="close">Close</button>
       </form>
